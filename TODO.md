@@ -553,6 +553,15 @@ upgrades it to a determination.
       *Why:* a consultancy relying on the annex in a submission needs to show later which inputs and which law produced it.
       Reproducibility is the point; the constraint is to strengthen auditability without the overclaim F5 warns about — the pack
       proves what the tool read, never that a determination was made.
+      **Met (28 Nov 2026).** `build_evidence_pack(intake, fit, annex)` returns one JSON artefact: the intake as received
+      (missing facts absent, not defaulted), the tool name/version, the `asAt` block, a SHA-256 of
+      `hk_screening_thresholds.json`, the annex string and its hash, the embedded fit, `packLabel`
+      `EVIDENCE_PACK_NOT_A_DECLARATION`, `isDeclaration: false`, `persisted: false`, and a caveat that it is not an
+      environmental permit, a s. 16 / s. 12A decision, a determination, or a signed B3/B4 declaration. It is exposed only when
+      the caller passes `?evidencePack=true` on `POST /declarations/intake`; the default response is unchanged and nothing is
+      stored. The hash covers the reference file, not the staged scheme, so no declaration semantics are borrowed.
+      `tests/test_evidence_pack.py` (6 tests) covers default-off, label+caveat always present, hash round-trip, intake/tool/as-at
+      echo, no permit/decision/determination assertion, and no persistence. Contract regenerated (additive `EvidencePack`).
 
 - [ ] **G14 `[P2]` Structured export of the screening-basis annex.** The annex is a plain string today; `SCREENING_BASIS_ANNEX.md`
       already stakes its value on "the figures are not retyped".

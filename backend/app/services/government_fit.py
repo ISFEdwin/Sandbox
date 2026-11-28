@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from hashlib import sha256
 from typing import Any, Mapping
 
 from app.config import settings
@@ -1549,10 +1550,78 @@ def render_screening_basis_annex(fit: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def declaration_intake(payload: DeclarationIntake | Mapping[str, Any]) -> dict[str, Any]:
-    """Intake: the fit object and the pasteable annex, from the same facts."""
-    fit = government_fit(payload)
-    return {
+def declaration_intake(
+    payload: DeclarationIntake | Mapping[str, Any],
+    *,
+    evidence_pack: bool = False,
+) -> dict[str, Any]:
+    """Intake: the fit object and the pasteable annex, from the same facts.
+
+    With ``evidence_pack=True`` an on-demand evidence pack is added. Nothing
+    is persisted either way; the default response is unchanged.
+    """
+    intake = (
+        payload
+        if isinstance(payload, DeclarationIntake)
+        else DeclarationIntake.model_validate(payload)
+    )
+    fit = government_fit(intake)
+    annex = render_screening_basis_annex(fit)
+    result: dict[str, Any] = {
         "governmentFit": fit,
-        "screeningBasisAnnex": render_screening_basis_annex(fit),
+        "screeningBasisAnnex": annex,
+    }
+    if evidence_pack:
+        result["evidencePack"] = build_evidence_pack(intake, fit, annex)
+    return result
+
+
+EVIDENCE_PACK_LABEL = "EVIDENCE_PACK_NOT_A_DECLARATION"
+EVIDENCE_PACK_CAVEAT = (
+    "This is an evidence pack of what the tool read, not a determination. It is not "
+    "an environmental permit, a section 16 decision, a section 12A decision, or a "
+    "determination under the EIAO or the Town Planning Ordinance, and it is not a "
+    "signed declaration under B3/B4. The thresholds hash identifies the reference file "
+    "the tool read; it does not certify the law or the scheme."
+)
+
+
+def _canonical(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+
+
+def build_evidence_pack(
+    intake: DeclarationIntake | Mapping[str, Any],
+    fit: Mapping[str, Any],
+    annex: str,
+) -> dict[str, Any]:
+    """A single JSON artefact proving what the tool read (G13).
+
+    Computed on demand, never stored. The hash covers the reference file, not
+    the staged scheme, so this borrows no B3/B4 declaration semantics.
+    """
+    model = (
+        intake
+        if isinstance(intake, DeclarationIntake)
+        else DeclarationIntake.model_validate(intake)
+    )
+    GovernmentFit.model_validate(fit)
+    from app.main import app  # local import: app imports this service's router
+
+    return {
+        "packLabel": EVIDENCE_PACK_LABEL,
+        "caveat": EVIDENCE_PACK_CAVEAT,
+        "screeningLabel": SCREENING_LABEL,
+        "notADetermination": True,
+        "isDeclaration": False,
+        "persisted": False,
+        "tool": {"name": app.title, "version": app.version},
+        "intake": model.model_dump(by_alias=True, mode="json", exclude_none=True),
+        "asAt": dict(fit["asAt"]),
+        "thresholdsSha256": sha256(thresholds_path().read_bytes()).hexdigest(),
+        "annexSha256": sha256(annex.encode("utf-8")).hexdigest(),
+        "screeningBasisAnnex": annex,
+        "governmentFit": dict(fit),
     }

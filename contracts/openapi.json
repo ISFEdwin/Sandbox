@@ -748,6 +748,16 @@
         "additionalProperties": false,
         "description": "Intake response: the fit object and the pasteable screening-basis annex.",
         "properties": {
+          "evidencePack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidencePack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "governmentFit": {
             "$ref": "#/components/schemas/GovernmentFit"
           },
@@ -858,6 +868,91 @@
           }
         },
         "title": "EnvParams",
+        "type": "object"
+      },
+      "EvidencePack": {
+        "additionalProperties": false,
+        "description": "An on-demand audit artefact (G13). NOT a B3/B4 declaration.\n\nIt proves what the tool read — the intake as received, the tool version,\nthe reference file's as-at block, a hash of the thresholds file, and the\nrendered annex. It carries no signature, no declaration identity, and no\n\"as at\" claim about a staged scheme, and it asserts no determination.",
+        "properties": {
+          "annexSha256": {
+            "title": "Annexsha256",
+            "type": "string"
+          },
+          "asAt": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Asat",
+            "type": "object"
+          },
+          "caveat": {
+            "title": "Caveat",
+            "type": "string"
+          },
+          "governmentFit": {
+            "$ref": "#/components/schemas/GovernmentFit"
+          },
+          "intake": {
+            "additionalProperties": true,
+            "title": "Intake",
+            "type": "object"
+          },
+          "isDeclaration": {
+            "const": false,
+            "default": false,
+            "title": "Isdeclaration",
+            "type": "boolean"
+          },
+          "notADetermination": {
+            "const": true,
+            "title": "Notadetermination",
+            "type": "boolean"
+          },
+          "packLabel": {
+            "const": "EVIDENCE_PACK_NOT_A_DECLARATION",
+            "title": "Packlabel",
+            "type": "string"
+          },
+          "persisted": {
+            "const": false,
+            "default": false,
+            "title": "Persisted",
+            "type": "boolean"
+          },
+          "screeningBasisAnnex": {
+            "title": "Screeningbasisannex",
+            "type": "string"
+          },
+          "screeningLabel": {
+            "title": "Screeninglabel",
+            "type": "string"
+          },
+          "thresholdsSha256": {
+            "title": "Thresholdssha256",
+            "type": "string"
+          },
+          "tool": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Tool",
+            "type": "object"
+          }
+        },
+        "required": [
+          "packLabel",
+          "caveat",
+          "screeningLabel",
+          "notADetermination",
+          "tool",
+          "intake",
+          "asAt",
+          "thresholdsSha256",
+          "annexSha256",
+          "screeningBasisAnnex",
+          "governmentFit"
+        ],
+        "title": "EvidencePack",
         "type": "object"
       },
       "FigureProvenance": {
@@ -3555,6 +3650,20 @@
       "post": {
         "description": "Fit the declared facts. Missing facts are listed, not guessed.",
         "operationId": "intake_api_declarations_intake_post",
+        "parameters": [
+          {
+            "description": "When true, add an on-demand evidence pack (inputs, tool version, as-at block, thresholds-file hash, rendered annex). Not a declaration and not a determination. Nothing is stored.",
+            "in": "query",
+            "name": "evidencePack",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "When true, add an on-demand evidence pack (inputs, tool version, as-at block, thresholds-file hash, rendered annex). Not a declaration and not a determination. Nothing is stored.",
+              "title": "Evidencepack",
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

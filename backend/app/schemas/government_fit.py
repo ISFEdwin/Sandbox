@@ -12,7 +12,7 @@ Field names follow the intake object: ``schedule3``, ``schedule2``,
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal, Mapping
 
 from pydantic import Field, field_validator, model_validator
 
@@ -257,8 +257,35 @@ class DeclarationIntake(WireModel):
         return self
 
 
+class EvidencePack(WireModel):
+    """An on-demand audit artefact (G13). NOT a B3/B4 declaration.
+
+    It proves what the tool read — the intake as received, the tool version,
+    the reference file's as-at block, a hash of the thresholds file, and the
+    rendered annex. It carries no signature, no declaration identity, and no
+    "as at" claim about a staged scheme, and it asserts no determination.
+    """
+
+    pack_label: Literal["EVIDENCE_PACK_NOT_A_DECLARATION"]
+    caveat: str
+    screening_label: str
+    not_a_determination: Literal[True]
+    is_declaration: Literal[False] = False
+    persisted: Literal[False] = False
+    tool: dict[str, str]
+    intake: dict[str, Any]
+    as_at: dict[str, str]
+    thresholds_sha256: str
+    annex_sha256: str
+    screening_basis_annex: str
+    government_fit: GovernmentFit
+
+
 class DeclarationIntakeResult(WireModel):
     """Intake response: the fit object and the pasteable screening-basis annex."""
 
     government_fit: GovernmentFit
     screening_basis_annex: str
+    #: Present only when the caller asks for it (?evidencePack=true). Omitted
+    #: otherwise, so the default response is unchanged.
+    evidence_pack: EvidencePack | None = Field(default=None, exclude_if=lambda v: v is None)
