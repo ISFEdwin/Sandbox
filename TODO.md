@@ -77,6 +77,133 @@ The next four weeks decide whether this is a pilot or a slide deck.
       111 tests, clean typecheck, lint and build. Two environment defects had to be fixed first — the suites were
       booting from the machine's runtime residue and its live model settings rather than from the repository.
 
+- [x] **A9 `[P1]` Diff the two schemes on the map, not only in the panel.**
+      `mapDiff` on `compare-schemes`: land-cover heat and routed flood, differenced per cell and
+      draped as PNGs, with a refused layer reported rather than drawn blank.
+      **Met (28 Nov 2026).** 11 checks in `tests/test_scheme_diff.py`; recorded in STATUS §14.
+      The as-of-right envelope baseline (the neighbour's permitted maximum rather than another
+      staged scheme) is *not* part of this and remains the item that turns the diff into the
+      product claim.
+
+- [ ] **A10 `[P0]` The as-of-right envelope side.** `compare-schemes` accepts a side of
+      `{"kind": "as-of-right", "siteId": ...}` beside today's `{"planIds": [...]}`: permitted
+      plot ratio × site area, capped by the height limit, as a box on the OZP. Returned as a
+      normal side so the axes, the diff and the panel need no second path.
+      *Done when:* one call compares a staged scheme against the neighbour's permitted maximum,
+      the response names which side is a permission rather than a proposal, and a site without a
+      stated PR or height cap is refused with `furtherInformation` rather than defaulted.
+      *Why:* this is the sentence no competitor in the scan can copy — every one of them
+      compares a scheme to a code, a pro forma, or the site as it exists.
+      *Watch:* the box is deliberately the *maximum*, not a prediction. Labelling it as a
+      proposal, or implying a neighbour intends to build it, is the overclaim F5 names.
+      *Settled as DEC1 (28 Nov 2026):* a side type, not a synthetic catalog plan.
+      *Scope settled 28 Nov 2026 (DEC2):* **one chosen site**, its ring picked or drawn and its
+      plot ratio and height cap typed in. The district-wide entitlement mode is A13, and it is
+      a different claim rather than a bigger version of this one.
+
+- [ ] **A11 `[P1]` Ask a question, not read seven rows.** Presets over the existing payload:
+      "does my scheme push water onto the neighbour", "does it shade them", "does it block their
+      channel". Each preset is a *stated* comparison — the axis, the direction that counts, and
+      the basis — not a new score.
+      *Done when:* a user picks a question and gets one sentence plus the rows that support it,
+      with the same labels the board already carries.
+      *Why:* the other half of the cheap pair. A picture answers "where"; a question answers
+      "so what". Both are frontend over `compare-schemes`, so neither needs a new route.
+
+- [ ] **A12 `[P1]` Prune the comparison rasters, before anything is public.** `scheme_diff` and
+      `wind_diagnostic` both write into `data/rasters/comparison/`, and nothing prunes that
+      directory — `_prune_run_dir` only covers `wetgrid_*` and `heatmap_*`. The diff is
+      content-addressed, so a new file lands whenever either scheme's inputs change, which is
+      every demo. On `STORE_MODE=file` that disk only grows.
+      *Done when:* the directory has a stated retention policy (keep-last-N by mtime, matching
+      the 20-run precedent, or a digest registry with a sweep), deletion is best-effort and can
+      never fail the comparison, and a test asserts an old diff is gone after the cap.
+      *Why it is P1 and not P2:* a growing disk is invisible until the deploy runs out of it, and
+      then every raster 404s at once.
+
+- [ ] **A13 `[P1]` The entitlement mode: adjoining buildings inflated to a stated cap.**
+      Every building within a *stated* buffer of the scheme's boundary raised to a plot-ratio and
+      height cap, so the comparison reads "my scheme against what could be built next to it"
+      rather than "my scheme against another scheme I staged".
+      *Done when:* the buffer distance, the plot ratio and the height cap are each on the
+      parameter card as assumptions, the response says which buildings were raised and from what
+      height, and the panel makes the resulting mode obvious rather than looking like a second
+      design.
+      *Why B′ and not the whole window:* inflating all 396 buildings drowns the user's own scheme
+      under the surroundings' effect, and a baseline that dominates the delta is useless for the
+      decision the tool exists to support. The buffer is what keeps the comparison about the
+      user's design.
+      *Data:* `data/rasters/buildings_hsk.json` — 396 footprints, every one with `height_m`,
+      plus `height_source` and `provisional`, so the assumption register can say which raised
+      heights came from a guess. No parcel layer and no plot-ratio field exist anywhere in the
+      repo, which is why this mode takes the cap as *stated input* rather than reading it.
+      *Blocked by:* DEC4. Once the baseline is an entitlement rather than a design, "C is deeper
+      here" reads as "C caused this" more strongly, and the inherited-versus-caused split (A2b)
+      is the thing that answers it.
+
+---
+
+### Open decisions, 28 Nov 2026 — what is left, and what each one blocks
+
+Recorded so the choice is made on purpose rather than by whoever writes the next line of code.
+DEC1 and DEC2 are settled; DEC2's build item is A13. The rest have a recommendation and no
+decision.
+
+Not `D`-items, and deliberately not `Q`-items either: `D1`–`D6` in §D are research questions,
+and `Q1`–`Q4` in §§B–C are calendar quarters. A prefix that reads as neither is worth the
+extra characters.
+
+- [x] **DEC1 `[P0]` What "A" is: another scheme, or the neighbour's permitted maximum.**
+      **Decided (28 Nov 2026), Edwin: a new side type on `compare-schemes`.** The catalog means
+      "what someone brought"; a permitted envelope is what nobody brought and could still build,
+      so it does not belong in that list. Recorded in STATUS §6. The build item is A10, above.
+
+- [x] **DEC2 `[P0]` What counts as "the neighbour".**
+      **Decided (28 Nov 2026), Edwin: one chosen site now (A10), adjoining-to-a-buffer later
+      (A13).** A parcel layer and per-zone plot ratios do not exist, so the district-wide,
+      every-lot version is a data project rather than a feature and is not claimed in the pitch.
+      The buffer distance, plot ratio and height cap are stated inputs, not read from a register.
+
+- [ ] **DEC3 `[P1]` Which axes the diff draws.** Heat and flood are drawn; wind, greenery and
+      impervious are not. A wind diff means two shelter marches per comparison on the request
+      path, which is the cost `wind_diagnostic` already pays for one scheme; greenery and
+      impervious are already legible from the heat transitions.
+      *Recommendation:* stop at heat and flood. The corridor is already drawn per scheme, and a
+      shelter diff is a picture of a picture.
+
+- [ ] **DEC4 `[P1]` Whether the diff is defensible before attribution exists.** The picture says
+      "B is deeper here", which a planner reads as "B caused this". The inherited-versus-caused
+      split is A2b and does not exist. A13 sharpens this: once the baseline is an entitlement
+      rather than a design, the causal reading is harder to resist.
+      *Recommendation:* ship it with the current label — which already says "not a verdict" —
+      and put the attribution caveat in the layer's `limitation` string when A2b lands. The
+      alternative, gating the neighbour comparison behind A2b, stalls the demo for a spec.
+
+- [ ] **DEC5 `[P1]` Whether "cumulative impact" gets a number.** Planners will ask for one. The
+      precedent is `scenario.compare`: refuse without caller-stated weights, and call the output
+      `weightedFavourability`, never a score.
+      *Recommendation:* reuse that shape rather than inventing a second answer to the same
+      question. A refusal is defensible; a second definition of "cumulative" is not.
+
+- [ ] **DEC6 `[P2]` Is the `compareDiff` layer exception permanent?** The drape bypasses
+      `LayerVisibility` on purpose — the chips are its switch, and a second control for the same
+      state can disagree with the first. It is the only overlay key outside that type.
+      *Recommendation:* keep it while it is the only one. A second exception means the pattern
+      is wrong and the diff should fold into `layers` with the chips writing to it.
+
+- [ ] **DEC7 `[P2]` Pricing shape: per comparison, or per seat.** The scan says per-assessment
+      matches the buyer who commits (goNEON invoices a study; a Hong Kong AVA expert evaluation
+      starts at HK$40,000). Metering a per-comparison price needs the accounts that B1/B2 defer.
+      *Recommendation:* price per comparison and invoice it, pilot-style. goNEON's own model is
+      invoice-per-assessment; a pilot does not need a meter, and adding one makes auth a
+      prerequisite for revenue.
+
+- [ ] **DEC8 `[P2]` Whether "quick" is measured in public.** A time-to-first-answer figure in the
+      README and STATUS would make the claim checkable, and would create a performance budget
+      the backend job has to hold.
+      *Recommendation:* publish it. "Quick and dirty" is the value proposition; an unmeasured
+      speed claim is the one part of the statement that cannot be checked by a reader.
+
 ---
 
 ## B. Q1 2027 — make it a register, not a sandbox
@@ -221,7 +348,10 @@ Two months of engineering that is invisible in a demo and decisive in a pilot.
       the standalone suites (the CI-style loop is the runner CI uses).
 - [ ] **E2** Every output keeps the screening label and the assumption register. It is not decoration — it is the
       liability architecture. If a commercial conversation asks to remove it, that is a no.
-- [ ] **E3** No fee figures, competitor analysis or partner names in this repository. It is public.
+- [ ] **E3** No fee figures, competitor analysis or partner names outside `deliverables/`. It is public.
+      **Superseded in part, 27 Nov 2026:** `deliverables/` is now tracked, fee schedule included, so the decks stay as
+      context for the next submission (AGENTS.md §3 rule 4). The rule still holds everywhere else, and it still
+      discourages adding a new fee-bearing document.
 - [ ] **E4** STATUS.md of §3 updated whenever a capability moves from "not built" to "built", with the evidence.
       *Moved 14 Nov 2026:* §3 rows 5, 8 and 10 now say "not built" but name what does exist — the consent seam, the
       attribution definition, the joint-review flag.
@@ -332,14 +462,99 @@ These do not replace A–F. They make the "labelled screening" edge legible to a
       *Done when:* a consultant can paste it into a s. 16 submission without editing a number.
       **Met (23 Nov 2026).** `screeningBasisAnnex` is rendered from the fit and the threshold file. `docs/SCREENING_BASIS_ANNEX.md` describes the page. B5's other templates are still open.
 
-- [ ] **G7 `[P1]` Extend D6 with the current statutory texts.** L.N. 77/2023, the consolidated Cap. 499 Schedules 2/3, TPB s. 16 Guidance Notes (Oct 2026), HKPSG Ch. 9, and the EPD AQO notice — with the old 20 ha / P.2 material marked superseded, not deleted.
+- [x] **G7 `[P1]` Extend D6 with the current statutory texts.** L.N. 77/2023, the consolidated Cap. 499 Schedules 2/3, TPB s. 16 Guidance Notes (Oct 2026), HKPSG Ch. 9, and the EPD AQO notice — with the old 20 ha / P.2 material marked superseded, not deleted.
       *Done when:* every threshold in G3 has a primary-source citation and an effective date.
+      **Closed on citation completeness (28 Nov 2026).** All 37 current entries with role `test` / `advisory` /
+      `as-at` / `identity` in `hk_screening_thresholds.json` carry an `https://` primary-source `sourceUrl` and a
+      non-empty `effectiveDate`; `assert_no_superseded_value_is_live` enforces it and `citation_gaps()` in
+      `scripts/check_threshold_freshness.py` names any gap entry by entry instead of editing a number. `statement`
+      entries stay outside that set on purpose — a section the read quotes is prose, not a threshold, and some have
+      no separate point-in-time stamp. The wider extract of clause texts beyond those entries is a different job and
+      is not claimed here.
 
 - [ ] **G8 `[P2]` Site-specific follow-ups before any HSK–HT claim.** The plan identity is recorded (S/HSK/4, approved 29 September 2026, gazetted 9 October 2026). Still to read: zone-by-zone Notes; whether the site intersects Deep Bay Buffer Zones 1/2; which receiver distances are actually held; the s. 5(9)–(11) direct-EP conditions; and any Schedule 2/3 amendment after the 30 June 2023 point in time.
       *Done when:* answers are recorded in the research note with citations and the `furtherInformation` list shrinks on evidence, not assumption.
 
 - [ ] **G9 `[P1]` Keep the competition framing honest.** Add one line to the deck's approval-path slide: two gates (EIAO and town planning), broad-brush fit read only.
       *Done when:* F5 still holds — no application deck upgrades G2 to a statutory screening decision.
+
+### G10–G17 — compliance hardening and consultancy assistance — added 28 Nov 2026
+
+These come out of a documentary review of the government-regulation layer (`AGENTS.md` §3, `docs/GOVERNMENT_CRITERIA_FIT.md`,
+`docs/SCREENING_BASIS_ANNEX.md`, `docs/CODE_OF_PRACTICE.md`, the fit schema and service, the reference data, and the open items
+above). They are **self-declared gaps**, not new scope: each one names a control the product already claims in prose and asks
+for it to be enforced or finished. The rule for §G still holds — every item stays inside the broad-brush fit read and never
+upgrades it to a determination.
+
+- [ ] **G10 `[P1]` Close G7, then add a freshness gate so "as at" is monitored, not just stated.** Finishing G7 gives every
+      threshold a primary-source citation and an effective date; this adds the control that keeps them current.
+      *Done when:* a CI check fails or warns when `readOn` in `hk_screening_thresholds.json` ages past a stated window, or when a
+      cited source's effective date is superseded upstream; the warning names the stale entry.
+      *Why:* the tool already lived through two real law movements — the 30 June 2023 Schedules amendment (L.N. 77/2023) and the
+      11 April 2025 AQOs. `schedulesPointInTime` / `readOn` are currently static strings, so a silent drift to a superseded
+      threshold would present a stale figure as current. A freshness gate turns "as at" from a label into a monitored control,
+      which is the difference between citing the law and being caught out by it.
+      **Met (28 Nov 2026).** `backend/scripts/check_threshold_freshness.py` is the gate, called by a named step in the
+      CI `backend` job and runnable locally with the same verdict. `READ_ON_MAX_AGE_DAYS = 90` is the single tunable
+      window: `readOn` older than it is a hard fail (`::error file=...::` naming the file), and a `current` entry whose
+      `effectiveDate` is after `readOn` is a zero-exit `::warning` naming the entry. `--today` pins the date for a
+      deterministic run. `tests/test_threshold_freshness.py` (9 tests) covers the clean file, a backdated `readOn`
+      failing and naming the file, the window edge, the future-date warning, and the named citation gaps. No threshold
+      figure moved, so no on-screen number changed.
+
+- [ ] **G11 `[P1]` Surface post-screen date boundaries against the user's decision date.** The amended EIAO TM (30 Jun 2023), the
+      closed transitional route (30 Jun 2025) and the AQOs (11 Apr 2025 + 36-month VEP) are carried as `asAt` strings.
+      *Done when:* a fit read or annex states, for the submission date supplied, which post-screen instrument is nearest a
+      boundary that affects the read (e.g. a VEP transition window closing), rather than only listing the dates.
+      *Why:* a consultancy reads the annex at a real submission date, not at the date the reference file was written. Stating the
+      dates is compliance hygiene; flagging the one that is about to bite is assistance. Neither asserts a determination.
+
+- [ ] **G12 `[P2]` Site-specific distance verification (screening-grade), not declared-only.** C.2 limbs, I.1, receiver distances and
+      the Deep Bay Buffer Zone overlap are accepted as declared facts and never checked against a designation map — the annex says
+      so verbatim for C.2.
+      *Done when:* a screening-grade geographic check lets the tool *verify* a declared distance where a public designation layer
+      exists, and still emits `furtherInformation` where it does not; the label and unknowns list survive unchanged.
+      *Why:* G4 is open for want of a map layer and G8 for unread site facts. Verifying a distance rather than accepting it is the
+      single largest jump in evidential weight available to the read — provided it is still a broad-brush check and not a survey.
+      *Depends on:* G4, G8.
+
+- [ ] **G13 `[P2]` An explicit, clearly-labelled evidence pack — auditability without borrowing declaration semantics.** Intake returns a
+      fit read and stores nothing (`AGENTS.md` §2). Rule 5 deliberately forbids a hash, signature or "as at" on a staged scheme.
+      *Done when:* a fit read can be exported with its inputs, tool version, `asAt` dates, the thresholds-file hash and the rendered
+      annex in one artefact, labelled as an evidence pack and **not** as a declaration under B3/B4.
+      *Why:* a consultancy relying on the annex in a submission needs to show later which inputs and which law produced it.
+      Reproducibility is the point; the constraint is to strengthen auditability without the overclaim F5 warns about — the pack
+      proves what the tool read, never that a determination was made.
+
+- [ ] **G14 `[P2]` Structured export of the screening-basis annex.** The annex is a plain string today; `SCREENING_BASIS_ANNEX.md`
+      already stakes its value on "the figures are not retyped".
+      *Done when:* the annex can be exported as Markdown and DOCX (and stays byte-identical in its figures to the API string), with
+      no figure ever hand-entered by the consultant.
+      *Why:* bundling is where the design pays off. Every manual retype of a number is a place the "figures are not retyped"
+      guarantee silently breaks, so a copy-pasteable document is a compliance control, not a convenience.
+
+- [ ] **G15 `[P1]` Show declared vs. computed, line by line, in the annex.** Rule 8 requires every figure traceable to a stated input,
+      and the parameter card already does this for runs; the annex does not yet separate them.
+      *Done when:* the annex distinguishes each figure the party **declared** from each figure the tool **derived**, so a reviewing
+      officer can follow the chain without opening the parameter card.
+      *Why:* in a s. 16 review the first question is "who supplied this number". Making the declared/computed split explicit is
+      cheap traceability that directly serves the reviewer the annex is pasted for.
+
+- [ ] **G16 `[P2]` Operational Code of Practice — inputs, size bands, disclosure, dispute path.** `docs/CODE_OF_PRACTICE.md` currently
+      covers only the liability section (what a fit assertion is and is not); TODO A4's remaining sections are open.
+      *Done when:* the Code states the accepted inputs, the size bands the read is valid within, the disclosure rules for sharing a
+      fit read, and a dispute path; A4 closes.
+      *Why:* the liability section is a shield, not a working standard. A consultancy cannot operate to "it is not a determination"
+      alone — it needs to know what it may feed the tool and how to disclose the read to a client or an agency.
+
+- [ ] **G17 `[P2]` Resolve the public-repo disclosure conflict recorded in `AGENTS.md` rule 4.** Fee figures, competitor prices and one
+      named firm were committed under `deliverables/` on 27 Nov 2026 by Edwin's decision; E3 still says the opposite and needs
+      rewriting, and F5/F9 still hold.
+      *Done when:* E3 is rewritten to match the 27 Nov decision (or the decision is revisited), the decks remain reproducible through
+      `scripts/build_deeptech_deck.py`, and no fee-bearing figure sits outside `deliverables/`.
+      *Why:* this is repo/disclosure hygiene, not government regulation, but it is an open doc conflict the project itself records —
+      two rules currently disagree, and a reader cannot tell which wins. `AGENTS.md` ranks `STATUS.md` over the decks, so the fix is
+      a documented, dated decision, not a silent one.
 
 ---
 

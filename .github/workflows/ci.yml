@@ -82,6 +82,11 @@ jobs:
       # The documented first-run step. Every key in the template is empty, so
       # no language model is configured and the chat assembles its template card.
       - run: cp .env.example .env
+      # G10: "as at" is monitored, not just stated. Fails when readOn is older
+      # than READ_ON_MAX_AGE_DAYS (90) and warns when a current entry is dated
+      # after readOn. The same script runs locally, so the verdict reproduces.
+      - name: Screening thresholds freshness and citations
+        run: python scripts/check_threshold_freshness.py
       - run: python scripts/preflight.py      # Two runners, because the suites are two shapes. Most are standalone
       # scripts with a _run() main that pytest collects nothing from, so pytest
       # alone silently skips most of the checks STATUS.md counts;
