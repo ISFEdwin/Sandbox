@@ -355,10 +355,20 @@ Two months of engineering that is invisible in a demo and decisive in a pilot.
       the standalone suites (the CI-style loop is the runner CI uses).
 - [ ] **E2** Every output keeps the screening label and the assumption register. It is not decoration — it is the
       liability architecture. If a commercial conversation asks to remove it, that is a no.
-- [ ] **E3** No fee figures, competitor analysis or partner names outside `deliverables/`. It is public.
-      **Superseded in part, 27 Nov 2026:** `deliverables/` is now tracked, fee schedule included, so the decks stay as
-      context for the next submission (AGENTS.md §3 rule 4). The rule still holds everywhere else, and it still
-      discourages adding a new fee-bearing document.
+- [ ] **E3** Fee figures, competitor analysis and partner names are published **only** under `deliverables/`. This
+      repository is public.
+      **Rewritten to match the 27 Nov 2026 decision (28 Nov 2026, G17).** Edwin decided on 27 Nov 2026 that the decks stay in
+      the repository as context for the next submission, so `deliverables/` is tracked, fee schedule included. That supersedes
+      the earlier "no fee figures in this repository" wording. The rule is now a *location* rule, not a *prohibition*: a
+      fee-bearing figure, a competitor price or a partner name belongs under `deliverables/`, not in a spec, a deck builder's
+      prose, or a new document elsewhere. The decks stay reproducible through `scripts/build_deeptech_deck.py`, and
+      `scripts/deck_diff.py` still checks the 15-slide gate.
+      *Audit (28 Nov 2026):* `git grep` for currency/fee figures outside `deliverables/` finds the **product** fee schedule
+      (HK$30k / HK$80–150k / HK$500k licence, competitor HK$3.8–20M per study, US$185/month) only in two *comments* that record
+      the decision — `.gitignore` and `scripts/deck_diff.py` — not in any product surface. `scripts/build_deeptech_deck.py`
+      carries the deck's funding figures as its reproducibility source, which the decision intends. Programme-grant figures
+      (HK$100k CCMF, HK$1.0M PSTS-SPC, HK$1.29M Incubation) in `TODO.md` / `STATUS.md` / `PLAN.md` are public funding-programme
+      facts, not Sandbox's fee schedule. Nothing was moved; the finding is recorded rather than cleaned up silently.
 - [ ] **E4** STATUS.md of §3 updated whenever a capability moves from "not built" to "built", with the evidence.
       *Moved 14 Nov 2026:* §3 rows 5, 8 and 10 now say "not built" but name what does exist — the consent seam, the
       attribution definition, the joint-review flag.
@@ -619,6 +629,13 @@ upgrades it to a determination.
       *Why:* this is repo/disclosure hygiene, not government regulation, but it is an open doc conflict the project itself records —
       two rules currently disagree, and a reader cannot tell which wins. `AGENTS.md` ranks `STATUS.md` over the decks, so the fix is
       a documented, dated decision, not a silent one.
+      **Resolved (28 Nov 2026).** E3 is rewritten as a dated, explicit edit: a *location* rule (fee figures, competitor prices and
+      partner names live under `deliverables/` only), matching AGENTS.md §3 rule 4 and the 27 Nov 2026 decision. AGENTS.md rule 4
+      no longer says "E3 still says the opposite" — the two now agree. The resolution is recorded in STATUS §5. Decks stay
+      reproducible via `scripts/build_deeptech_deck.py`; `scripts/deck_diff.py` still checks the 15-slide gate. The `git grep`
+      audit found the product fee schedule outside `deliverables/` only in the two comments that record the decision
+      (`.gitignore`, `scripts/deck_diff.py`); programme-grant figures elsewhere are public funding facts, not the Sandbox fee
+      schedule. Nothing was moved. F5/F9 still hold. No code changed.
 
 ---
 

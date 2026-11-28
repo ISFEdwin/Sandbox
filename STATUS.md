@@ -28,7 +28,7 @@ which of those requirements exist. It is not a roadmap (see [TODO.md](TODO.md)) 
 | **Stage** | Hack4SDG prototype complete; the comparison runs; the shared record around it does not |
 | **Product** | A broad-brush comparison: 3D scene, project toggles, a natural-language intervention, then two schemes side by side on seven axes, a wind corridor, a storm playhead and a labelled gauge |
 | **Model chosen** | **Comparison first.** Holding the schemes in one model is what makes the comparison a shared picture. The coordination register is that consequence, not the headline |
-| **Biggest gap** | The comparison is a panel of numbers, not a diff of the two schemes' rasters on the map; the register rows (declarations, versions, roles, tenancy) remain unbuilt |
+| **Biggest gap** | The comparison drew a panel of numbers; since 28 Nov it also draws the difference on the map (land-cover heat and routed flood, §14). What is still missing is the register around it: declarations, versions, roles, tenancy, and any attribution split |
 | **Biggest risk** | No written signal that a public body intends to designate it, and no paying pilot. A voluntary record has a cold-start problem |
 | **Next milestone** | A real developer's scheme declared into the sandbox next to a real neighbour, then one comparison demoed end to end |
 | **This week** | The engineering base is now clean: the design storm is settled and the committed artefacts agree with the ledger, the whole suite is green on a clean checkout, the attribution *definition* exists as a spec, and the coverage guard has been moved to where it belongs — the consent layer |
@@ -184,6 +184,8 @@ because this repository is public.
 | Runtime residue in the local store | The app on a developer machine may start with a staged scenario nobody confirmed; the *suites* are now immune, the app is not | Before the next demo on that machine |
 | A project enters the scene by editing `backend/data/projects/<id>.json` and re-running `scripts/seed_projects.py` | A third party cannot add a scheme without a developer and a redeploy, so every "bring your scheme" conversation is a demo request. The contract for a route exists (`docs/PROJECT_IMPORT.md`); the route does not | Before A1 can be a data entry rather than a commit — TODO H1 |
 | No view from below the development | Pitch is clamped to −88…−8 deg and collision detection keeps the eye above ground, so no pose looks up at an underside; and because both tilesets, the three projection models and the globe are all `backFaceCulling: true`, anything from beneath renders as background. Only the extruded 2.5D masses are closed volumes with a bottom | Before an underground tank or a foundation is shown to anyone as a volume — TODO H10/H11 |
+| `data/rasters/comparison/` is written but never pruned | Both `scheme_diff` and `wind_diagnostic` write there; `_prune_run_dir` covers `wetgrid_*` and `heatmap_*` only. The diff is content-addressed, so a new pair of PNGs lands whenever either scheme's inputs change. Under `STORE_MODE=file` the directory only grows, and the failure mode is every raster 404ing at once rather than one file going stale | Before the public demo carries a comparison that changes often — TODO A12 |
+| Public-repo fee disclosure (E3, resolved 28 Nov 2026) | Fee figures, competitor prices and one named firm are committed under `deliverables/` by Edwin's 27 Nov 2026 decision; E3 and AGENTS.md rule 4 now agree that a fee-bearing figure belongs under `deliverables/` only. The 28 Nov `git grep` found the product fee schedule outside `deliverables/` only in the comments recording the decision (`.gitignore`, `scripts/deck_diff.py`), not in any product surface | Never put a fee-bearing figure in a spec or a new document outside `deliverables/`; decks stay reproducible via `scripts/build_deeptech_deck.py` |
 
 ---
 
@@ -202,6 +204,8 @@ because this repository is public.
 | 2026-11-14 | **The coverage cap belongs to the consent layer** | A declared project over the cap is applied and flagged for a counter-signature or a joint review; an undeclared one is refused as before. Refusing a declaration would drop exactly what the register exists to hold |
 | 2026-11-14 | **The suggestion card offers one site per axis, never the same site twice** | The flood axis was added after the "at most three" check was written and the cap was never updated; the axes draw on overlapping pools, so the same footprint could be offered twice under two labels |
 | 2026-11-18 | **Comparison is the product; the register is the side effect** | Supersedes the 14 Nov headline. The demo and the next deck lead with scheme-against-scheme on drainage, heat, tide, greenery and the wind channel, plus a natural-language intervention. Deck v2 still titles itself as the coordination register and is behind this decision |
+| 2026-11-28 | **The as-of-right envelope is a side type, not a catalog plan** | DEC1, settled by Edwin (TODO). `compare-schemes` gains a side kind (`{"kind": "as-of-right", "siteId": ...}`) rather than gaining a synthetic row in `ProjectCatalog`. The catalog means "what someone brought"; a permitted maximum is what nobody brought and could still build, so putting it in the list would let a reader mistake a permission for a proposal — the same error F5 warns about for imports. Cost accepted: the contract moves and the panel gains a side label |
+| 2026-11-28 | **The neighbour baseline is one chosen site now, adjoining-to-a-buffer later** | DEC2, settled by Edwin (TODO). A10 compares against one named envelope whose plot ratio and height cap are typed in; A13 adds the entitlement mode over buildings within a stated buffer of the scheme. Not claimed: a parcel-by-parcel as-of-right sweep — no parcel layer and no plot-ratio field exist in this repository, so that version is a data project. The buffer, ratio and cap are stated assumptions on the parameter card, never read from a register |
 
 ---
 
@@ -489,3 +493,52 @@ titles in order.
 - The CCMF deck is still 17 slides and still says a six-month project while its timeline shows four quarters. That
   inconsistency matters if the 1 Dec CCMF form is also submitted; it is not touched here.
 
+
+---
+
+## 14. Update — 28 Nov 2026: the comparison has a picture, not only a panel
+
+**What changed.** `POST /scenes/{id}/compare-schemes` now returns a `mapDiff` block, and the
+comparison panel drapes it: the two per-cell fields the rows were reduced from are differenced
+and written as PNGs over the study area. `backend/app/services/scheme_diff.py` is the whole
+implementation.
+
+Two layers, each named after the rows it explains:
+
+| Layer | Differences | When it is refused |
+|---|---|---|
+| `heat` | the land-cover heat index, from the same `HEAT_INDEX` table the `heat` row reads | never — the class grid always exists |
+| `flood` | the routed fill-and-spill depth in metres, the same pass the flood-extent row reads | when either side has no routed depth |
+
+The panel draws the heat layer by default, because it is the one that is always drawable. A
+refused layer keeps its chip visible and disabled with the reason attached: a chip that vanishes
+reads as "nothing changed", which is a different answer from "this could not be compared".
+
+**Four rules the layer keeps.**
+
+1. **No second physics.** `_scheme_metrics` builds each side's scored land-class grid and routed
+   depth to produce the rows; the diff reads those same arrays. It does not re-run the ledger,
+   re-apply interventions or re-route the flood.
+2. **Refused, not blank.** A routed depth is never differenced against a fill-only one, because
+   the colour would then come from the method rather than from the scheme. A grid-shape
+   mismatch is refused rather than broadcast.
+3. **A tolerance decides what counts as moved.** 2 cm for depth, 0.002 for the heat index. Without
+   it every comparison looks like it changed something. A taller-only scheme shows a flat heat
+   diff, which is arithmetic and is stated in the layer's `limitation`.
+4. **Content-addressed pictures.** The filename carries a digest of the two arrays, so a repeated
+   comparison reuses its PNG instead of accumulating another one, and a link does not get
+   replaced underneath a reader.
+
+**Verified in this pass (28 Nov 2026).** `tests/test_scheme_diff.py` adds 11 checks, including
+that the painted cells equal the intervention's applied cells and that the painted band lands
+on the band's own columns rather than a transposed or mirrored shape. Whole suite: `pytest -q`
+**344 passed** (84 s); the per-file dual-runner loop **0 failures**; frontend **135 tests
+passed**; `tsc --noEmit`, `eslint --max-warnings 0` and `npm run build` clean;
+`contracts/openapi.json` regenerated — one description line changed, no route or schema, because
+the route still returns a dict.
+
+**What this does not change.** `combinedScore` is still `null`. A cell coloured here says one
+scheme is wetter or hotter *at that cell*, not which scheme is better — two axes can move in
+opposite directions on the same cell, and that trade is what the comparison exists to show. The
+attribution split (A2b) is still not implemented, so the picture is a difference between two
+staged schemes and not a statement about who caused what.

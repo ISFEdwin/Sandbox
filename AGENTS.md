@@ -62,7 +62,10 @@ Board: <https://trello.com/b/Bz0W639T/sandbox> mirrors TODO §A–H across Done 
 Update this section only by copying a date from STATUS.md, never from memory.
 
 **What runs, in public:** the comparison — two schemes on seven axes, each in its own units, **no combined score and no
-pass/fail**. The wind corridor is drawn; the storm plays hour by hour; the gauge is a labelled reading. Criteria fit
+pass/fail**. The wind corridor is drawn; the storm plays hour by hour; the gauge is a labelled reading. Since 28 Nov the
+difference between the two schemes is also drawn on the map — land-cover heat and routed flood, per cell — with a layer
+that cannot be compared refused and its reason shown, never drawn blank (STATUS §14).
+Criteria fit
 sits with the comparison as four rows (air ventilation, sustainable building design, drainage, EIA Ordinance) with
 Cap. 499 facts behind Show.
 
@@ -96,9 +99,13 @@ land-cover and soil inputs estimated. Every output carries the screening label, 
    `tests/test_government_fit.py`. E2.
 3. **A fit read is not a determination.** Do not let copy, a deck or a new feature upgrade G2 to a statutory screening
    decision, an environmental permit or a s. 16 decision. F5, G9.
-4. **This repository is public.** No fee figures, no competitor analysis, no partner names. E3. Submission decks
-   live in `deliverables/` and `deliverables/*.pptx` is git-ignored because they carry the fee schedule; the
-   reproducible cut is `scripts/build_deeptech_deck.py`.
+4. **This repository is public, and since 27 Nov 2026 it carries the decks.** Fee figures, competitor prices and one
+   named firm are committed under `deliverables/` by Edwin's decision on that date, so the decks stay as context for
+   the next submission. E3 was rewritten on 28 Nov 2026 to match: the rule is now a *location* rule — a fee-bearing
+   figure belongs under `deliverables/`, not in a spec or a new document elsewhere. Submission decks stay reproducible
+   through `scripts/build_deeptech_deck.py`, and `scripts/deck_diff.py` still checks the 15-slide gate. The 28 Nov
+   audit (TODO E3) found the product fee schedule outside `deliverables/` only in the comments that record this
+   decision (`.gitignore`, `scripts/deck_diff.py`), which is expected.
 5. **An import is a staged scheme, not a declaration.** Geometry plus *stated* effects. No hash, no signature, no "as
    at". Those are B3/B4; borrowing them is the overclaim F5 warns about.
 6. **`contracts/openapi.json` is generated.** Regenerate with the pinned pydantic; never hand-edit it.
@@ -114,7 +121,8 @@ land-cover and soil inputs estimated. Every output carries the screening label, 
 ```
 backend/app/        FastAPI: routers, services, schemas, chat agent
 backend/app/services/   scene_service, run_service, consent, siting, scenario, ai_plan,
-                        proposal_constraints, government_fit, ventilation, parameter_card
+                        proposal_constraints, government_fit, ventilation, parameter_card,
+                        comparison, scheme_diff
 backend/scripts/    data preparation: DEM, land cover, heat, wet grid, buildings, seeding, preflight
 backend/data/       committed scenes, plans, interventions and rasters — 65 tracked files
 backend/model/      3D models: city tiles, terrain, station, park — 1,686 tracked files, ~476 MB
