@@ -542,3 +542,38 @@ scheme is wetter or hotter *at that cell*, not which scheme is better — two ax
 opposite directions on the same cell, and that trade is what the comparison exists to show. The
 attribution split (A2b) is still not implemented, so the picture is a difference between two
 staged schemes and not a statement about who caused what.
+
+---
+
+## 15. Update — 28 Nov 2026: government-criteria fit hardened (G10–G17)
+
+Eight items landed, each its own commit. The screening label and the `furtherInformation` list survive
+every change; nothing added asserts a permit, a s. 16 / s. 12A decision, or a s. 4(4) aggregation.
+
+| Item | Deliverable | Evidence |
+|---|---|---|
+| G10 | `scripts/check_threshold_freshness.py` + a named CI step; `READ_ON_MAX_AGE_DAYS = 90`; closes G7 citation completeness | 9 tests; clean file 0 errors/0 warnings; backdated `readOn` fails and names the file |
+| G11 | Optional `submissionDate`; pure `_post_screen_boundaries` (180-day window); advisory annex block | 10 tests; absent date omits the field and leaves the annex unchanged |
+| G12 | **Documented gap**, not a verification feature: no committed designation layer and no site coordinates; declared distances now emit named `cannot-verify` unknowns | 8 tests; no fabricated layer |
+| G15 | `declaredVsDerived` on the fit + a "Declared vs. derived" annex block, before the closing caveat | 7 tests; derived area == `schedule3.siteAreaHa`; split/gate disagreement fails validation |
+| G13 | On-demand evidence pack via `?evidencePack=true`, labelled `EVIDENCE_PACK_NOT_A_DECLARATION`, no persistence | 6 tests; thresholds hash round-trips; default response unchanged |
+| G14 | `POST /declarations/intake/export?format=markdown|docx`, read-only; `python-docx==1.2.0` pinned | 6 tests; identical figures across API/Markdown/DOCX |
+| G16 | `docs/CODE_OF_PRACTICE.md` gains inputs / size bands / disclosure / dispute path; closes A4 | Documentation only |
+| G17 | E3 rewritten as a dated location rule; AGENTS.md rule 4 and E3 agree; recorded in §5 | Documentation only; `git grep` audit reported in E3 |
+
+**Verification (28 Nov 2026, `.venv313`, Python 3.13.12, pydantic 2.13.5).** The CI-style per-file loop
+ran **39 suites, 0 failures** (the dual `__main__`-vs-pytest runner, not `pytest -q` alone). The
+label/unknowns negative test still fails when it should. `contracts/openapi.json` was regenerated with
+the pinned pydantic; the diff is purely additive (new `submissionDate`, `postScreenBoundaries`,
+`declaredVsDerived`, `evidencePack`, and the export route) — no `additionalProperties` drift.
+
+**Default-behaviour invariance.** With no new option supplied, `postScreenBoundaries` and
+`evidencePack` are absent from the response and the annex is unchanged. G15's `declaredVsDerived` is
+the one intended additive field on the default response.
+
+**No silent number moves.** No threshold figure and no on-screen number changed; the frontend was not
+touched, so no §5 figure note is required for these items.
+
+**Not closed honestly.** G12 is a documented gap: closing it as a real geographic verification needs a
+sourced designation layer plus site coordinates on the intake, neither of which exists. That work is
+open and is not claimed here.
