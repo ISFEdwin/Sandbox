@@ -67,6 +67,10 @@ trimesh>=4.0
 # Test-only: powers fastapi.testclient in tests/test_contract.py (ADR-036).
 httpx>=0.27
 
+# python-docx: pure-Python DOCX writer for the G14 screening-basis annex export.
+# Streams the exact annex string into a document; no number is reformatted.
+python-docx==1.2.0
+
 # Deliberately NOT installed today:
 #   sqlalchemy, geoalchemy2, psycopg, alembic
 # They are only needed once the PostGIS + MinIO target store lands, which cannot

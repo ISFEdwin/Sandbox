@@ -23,3 +23,13 @@ and never reorders the earlier sections.
 The annex is not an environmental permit and not a section 16 decision. It sits with the attribution annex in [ATTRIBUTION.md](ATTRIBUTION.md) as material for the regulatory templates in TODO B5. The AVA velocity ratios the templates also need stay in `backend/data/reference/hsk_ava_reference.json`. This annex does not convert a frontal-area figure into a velocity ratio.
 
 If the label or the unknowns list is missing, the annex is not rendered.
+
+## Export (G14, 28 Nov 2026)
+
+`POST /api/declarations/intake/export?format=markdown|docx` recomputes the annex from the declared
+facts and streams it, read-only — nothing is stored server-side. Markdown is the exact annex string;
+DOCX writes it one paragraph per source line via `python-docx` (pinned in `backend/requirements.txt`),
+so every figure, unit and date is byte-identical to the API string. The DOCX carries the screening
+label and the closing non-determination caveat unaltered, and an annex missing either is refused.
+`tests/test_annex_export.py` extracts the figures from the API string, the Markdown and the DOCX and
+asserts all three are equal.

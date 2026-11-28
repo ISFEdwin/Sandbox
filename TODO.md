@@ -569,6 +569,13 @@ upgrades it to a determination.
       no figure ever hand-entered by the consultant.
       *Why:* bundling is where the design pays off. Every manual retype of a number is a place the "figures are not retyped"
       guarantee silently breaks, so a copy-pasteable document is a compliance control, not a convenience.
+      **Met (28 Nov 2026).** `app/services/annex_export.py` exports the exact annex string: Markdown verbatim, DOCX one paragraph
+      per source line through `python-docx==1.2.0` (pure-Python, pinned in `backend/requirements.txt` with a one-line comment).
+      `POST /api/declarations/intake/export?format=markdown|docx` streams the bytes read-only — no server-side file is written.
+      An annex missing the screening label or the closing caveat is refused. `tests/test_annex_export.py` (6 tests) extracts the
+      number tokens from the API string, the Markdown and the DOCX and asserts all three are equal, and checks the label, the
+      closing caveat, the read-only behaviour, an unsupported format (422), and the missing-label refusal. Contract regenerated
+      with the new export route.
 
 - [ ] **G15 `[P1]` Show declared vs. computed, line by line, in the annex.** Rule 8 requires every figure traceable to a stated input,
       and the parameter card already does this for runs; the annex does not yet separate them.

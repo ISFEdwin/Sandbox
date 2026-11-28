@@ -3702,6 +3702,59 @@
         ]
       }
     },
+    "/api/declarations/intake/export": {
+      "post": {
+        "description": "Compute the annex from the declared facts and stream it as Markdown or DOCX. The text is the exact annex string the intake returns; no figure is retyped or reformatted. Read-only: nothing is stored server-side. The annex is a broad-brush fit read, not a determination.",
+        "operationId": "intake_export_api_declarations_intake_export_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "markdown",
+              "pattern": "^(markdown|docx)$",
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclarationIntake"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export the screening-basis annex as Markdown or DOCX",
+        "tags": [
+          "declarations"
+        ]
+      }
+    },
     "/api/llm-config": {
       "get": {
         "description": "Return the live config, keys stripped.",
