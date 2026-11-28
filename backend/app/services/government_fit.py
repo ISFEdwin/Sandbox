@@ -30,6 +30,9 @@ from app.schemas.government_fit import (
 # Product convention for two statements of one area. It is float noise, not a
 # statutory tolerance, and it is not a Schedule 3 figure.
 _AREA_NOISE_HA = 1e-4
+#: Floating-point noise for two statements of one distance. Not a survey
+#: tolerance and not a statutory margin; it never turns disagreement into a pass.
+_DISTANCE_FLOAT_NOISE_M = 1e-6
 
 _RETIRED_IDS = (
     "eiao.sch3.area.pre-2023",
@@ -1034,6 +1037,87 @@ def _add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, date.fromordinal(last).day))
 
 
+def _geographic_verification(
+    field: str,
+    declared_m: float | None,
+    computed_m: float | None,
+) -> dict[str, Any] | None:
+    """Compare a declared distance with a computed one, when a layer supplies it.
+
+    ``computed_m=None`` means the repository has no designation feature and no
+    number is invented. Agreement is not a pass: it is only arithmetic
+    agreement between two stated figures, at screening grade.
+    """
+    if declared_m is None:
+        return None
+    base = {
+        "field": field,
+        "declaredM": declared_m,
+        "computedM": computed_m,
+        "screeningGrade": True,
+        "notASurvey": True,
+        "notADesignationDetermination": True,
+    }
+    if computed_m is None:
+        return {
+            **base,
+            "status": "cannot_verify",
+            "note": (
+                f"{field}: declared {_fmt(declared_m)} m; cannot verify because no "
+                "committed public designation layer supplies a computed distance. "
+                "Screening-grade only; not a survey and not a designation determination."
+            ),
+        }
+    agree = abs(declared_m - computed_m) <= _DISTANCE_FLOAT_NOISE_M
+    if agree:
+        note = (
+            f"{field}: declared {_fmt(declared_m)} m agrees with the computed "
+            f"{_fmt(computed_m)} m within floating-point noise. Screening-grade "
+            "agreement only; not a pass, not a survey and not a designation determination."
+        )
+    else:
+        note = (
+            f"{field}: declared {_fmt(declared_m)} m and computed {_fmt(computed_m)} m "
+            "disagree. Neither figure is preferred. Screening-grade only; not a survey "
+            "and not a designation determination."
+        )
+    return {**base, "status": "agree" if agree else "disagree", "note": note}
+
+
+def _geographic_unknowns(intake: DeclarationIntake) -> list[str]:
+    """Name each declared geographic fact that cannot be checked locally.
+
+    G12's committed-data audit found neither designation geometry nor site
+    coordinates on the intake. No production path therefore supplies a computed
+    distance: every supplied fact below stays ``furtherInformation``.
+    """
+    distances = (
+        ("reclamationSpecifiedAreaSeawardM", intake.reclamation_specified_area_seaward_m),
+        ("reclamationSpecifiedAreaLandwardM", intake.reclamation_specified_area_landward_m),
+        ("reclamationResidentialM", intake.reclamation_residential_m),
+        ("dredgingSpecifiedAreaSeawardM", intake.dredging_specified_area_seaward_m),
+        ("dredgingSpecifiedAreaLandwardM", intake.dredging_specified_area_landward_m),
+        ("stpReceiverM", intake.stp_receiver_m),
+        ("channelNamedAreaM", intake.channel_named_area_m),
+        ("rockCavernPortalM", intake.rock_cavern_portal_m),
+        ("receiverDistanceRoadM", intake.receiver_distance_road_m),
+        ("receiverDistanceRailM", intake.receiver_distance_rail_m),
+    )
+    unknowns = [
+        result["note"]
+        for field, declared in distances
+        if (result := _geographic_verification(field, declared, None)) is not None
+    ]
+    if intake.deep_bay_buffer_zone is not None:
+        unknowns.append(
+            f"deepBayBufferZone: declared '{intake.deep_bay_buffer_zone}'; cannot verify "
+            "because no committed Deep Bay Buffer Zone 1/2 polygon layer exists and the "
+            "intake holds no site coordinates. Screening-grade only; not a survey and not "
+            "a designation determination."
+        )
+    return unknowns
+
+
 def _post_screen_boundaries(
     as_at: Mapping[str, Any], submission_date: date | None
 ) -> list[dict[str, Any]] | None:
@@ -1174,7 +1258,9 @@ def government_fit(payload: DeclarationIntake | Mapping[str, Any]) -> dict[str, 
             "planning_permission": planning,
             "ea_may_be_required": ea,
             "assumptions": standing + assumptions,
-            "further_information": _standing_unknowns(index) + further,
+            "further_information": (
+                _standing_unknowns(index) + _geographic_unknowns(intake) + further
+            ),
             "section44": section44,
             "hkpsg": hkpsg,
             "as_at": as_at,

@@ -453,6 +453,9 @@ These do not replace A–F. They make the "labelled screening" edge legible to a
       *Done when:* a missing receiver distance produces `furtherInformation`, not a silent pass.
       *23 Nov:* the fit read and the Criteria fit panel already print that check, and a missing distance is `furtherInformation`. G4 stays open because there is no map layer.
       *24 Nov:* the EIA row carries one line, "HKPSG noise, check only". Still no map layer.
+      *28 Nov 2026 (G12 audit):* still no map layer, and no noise-receiver designation geometry or NEF contour is
+      committed. Declared road/rail receiver distances now carry a named `cannot-verify` `furtherInformation` line
+      rather than being accepted silently. G4 stays open: the advisory text exists, the map layer does not.
 
 - [x] **G5 `[P1]` Close the liability loop in A4 and E2.** Code of Practice states what a fit assertion is and is not; every output keeps the label plus the unknowns list.
       *Done when:* removing either the label or the unknowns list fails a test.
@@ -474,6 +477,11 @@ These do not replace A–F. They make the "labelled screening" edge legible to a
 
 - [ ] **G8 `[P2]` Site-specific follow-ups before any HSK–HT claim.** The plan identity is recorded (S/HSK/4, approved 29 September 2026, gazetted 9 October 2026). Still to read: zone-by-zone Notes; whether the site intersects Deep Bay Buffer Zones 1/2; which receiver distances are actually held; the s. 5(9)–(11) direct-EP conditions; and any Schedule 2/3 amendment after the 30 June 2023 point in time.
       *Done when:* answers are recorded in the research note with citations and the `furtherInformation` list shrinks on evidence, not assumption.
+      **Partly recorded (28 Nov 2026, G12).** The layer audit is written: no Deep Bay Buffer Zone 1/2 polygon, no C.2/C.12/I.1
+      specified-area polygon, no receiver points/boundaries and no NEF contour is committed, and `DeclarationIntake` holds no
+      site coordinates. So none of those facts can be verified here and none is filled in; each declared value now carries a
+      named `cannot-verify` line. The remaining G8 work is unchanged — the zone-by-zone Notes and the s. 5(9)–(11) conditions
+      are still unread, and the `furtherInformation` list did not shrink, because no new evidence was found.
 
 - [ ] **G9 `[P1]` Keep the competition framing honest.** Add one line to the deck's approval-path slide: two gates (EIAO and town planning), broad-brush fit read only.
       *Done when:* F5 still holds — no application deck upgrades G2 to a statutory screening decision.
@@ -527,6 +535,16 @@ upgrades it to a determination.
       *Why:* G4 is open for want of a map layer and G8 for unread site facts. Verifying a distance rather than accepting it is the
       single largest jump in evidential weight available to the read — provided it is still a broad-brush check and not a survey.
       *Depends on:* G4, G8.
+      **Documented gap, not closed as a verification feature (28 Nov 2026).** The pre-code audit found no committed
+      designation layer and no site coordinates on the intake, so the honest deliverable is the gap plus a cannot-verify
+      control — not a fabricated layer. `docs/GOVERNMENT_CRITERIA_FIT.md` ("Designation layers actually committed") and
+      `01_research/HK_Government_Screening_Criteria_Urban_Planning.md` §9 record exactly which layers are absent.
+      `_geographic_verification(field, declared, computed)` reports `agree` / `disagree` / `cannot-verify`: disagreement
+      emits both figures and picks no winner, agreement is arithmetic only and not a pass, and a missing computed figure is
+      `cannot-verify`. With no layer, every declared distance and the declared Deep Bay zone now emit a named
+      `furtherInformation` line; the screening label and unknowns list are intact. `tests/test_geographic_verification.py`
+      (8 tests) covers cannot-verify, agree-is-not-a-pass, disagree-reports-both, and the no-layer `furtherInformation`
+      behaviour. The remaining work — a real sourced layer plus site coordinates — is open and not claimed.
 
 - [ ] **G13 `[P2]` An explicit, clearly-labelled evidence pack — auditability without borrowing declaration semantics.** Intake returns a
       fit read and stores nothing (`AGENTS.md` §2). Rule 5 deliberately forbids a hash, signature or "as at" on a staged scheme.

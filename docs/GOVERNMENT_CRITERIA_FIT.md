@@ -23,6 +23,32 @@ Town planning is a column the declaration supplies: Column 1, Column 2 (section 
 
 Post-screen criteria are as-at inputs in the assumption register, not scores: the amended EIAO Technical Memorandum from 30 June 2023; the transitional route for EIA-report approval closed after 30 June 2025; the Air Quality Objectives from 11 April 2025 applied at the date of decision, with the 36-month variation-of-EP transition.
 
+## Designation layers actually committed (G12 audit, 28 Nov 2026)
+
+Before any geographic check was written, the committed data was audited for the layers a distance
+verification would need. The result is a gap, not a check:
+
+| Fact the read accepts as declared | Designation layer needed | Committed? |
+|---|---|---|
+| Deep Bay Buffer Zone 1 / 2 overlap (P.1) | Buffer Zone 1/2 polygons | **No.** No polygon file for either zone exists in `backend/data/`. |
+| C.2 specified-area limbs (seaward 500 m, landward 200 m, residential 100 m) | Specified-area polygons (SSSI, cultural heritage, bathing beach, marine park/reserve, fish culture zone, wild animal protection area, coastal protection area, conservation area, country park, special area) and existing-residential-area boundaries | **No.** |
+| C.12 specified-area limbs | The narrower C.12 specified-area polygons | **No.** |
+| I.1(b) named-area distance | The I.1(b) area polygons | **No.** |
+| F.2 receiver distance, Q.2 portal distance, HKPSG road/rail receiver distances | Receiver points/boundaries (residential, worship, education, health care, SSSI, heritage, bathing beach, marine park/reserve, fish culture zone) and the road/rail geometry those distances are measured to | **No.** The road/rail data held is the ventilation/waterway network, not a noise-receiver designation layer. |
+| NEF 25 | The airport NEF contour | **No.** The screen does not compute an NEF contour. |
+
+A second gap sits in front of the first: `DeclarationIntake` holds **no site coordinates** (no point,
+no ring). Even a committed polygon could not be measured against a site the intake cannot locate.
+
+So no computed distance exists, and none is invented. Every declared distance and the declared Deep
+Bay buffer zone now carry an explicit `furtherInformation` line naming the field, the declared figure,
+and that it **cannot verify** for want of a committed layer — screening-grade only, not a survey and
+not a designation determination. The comparison helper (`_geographic_verification`) reports
+`agree` / `disagree` / `cannot-verify`; on disagreement it emits both figures and never picks a
+winner, and agreement is arithmetic agreement, not a pass. No `agree` result can arise from the
+current intake because no layer supplies the computed side. Adding a real, sourced layer plus site
+coordinates is the remaining work; a fabricated layer is not an acceptable substitute.
+
 ## Repealed tests that do not fire
 
 Schedule 3 is more than 50 ha only (L.N. 77 of 2023, commenced 30 June 2023). The 20 ha test, the 100,000-population test, and the engineering-feasibility-study wording are repealed. P.2 is repealed. The old test was not less than 2,000 flats and not served by public sewerage. A flat count does not flag a designated project.
