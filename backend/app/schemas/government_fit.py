@@ -23,6 +23,14 @@ from app.schemas.scene import WireModel
 SCREENING_LABEL = "BROAD_BRUSH_FIT_READ_NOT_A_STATUTORY_DETERMINATION"
 
 
+def _numbers_equal(left: object, right: object) -> bool:
+    if left is None or right is None:
+        return left is right
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return float(left) == float(right)
+    return left == right
+
+
 class ThresholdSnapshot(WireModel):
     """One reference-file entry, copied onto the read that used it."""
 
@@ -99,6 +107,27 @@ class PostScreenBoundary(WireModel):
     not_a_deadline_determination: Literal[True] = True
 
 
+class FigureProvenance(WireModel):
+    """One figure's provenance: declared input or tool-derived reference result.
+
+    This is traceability, not an assessment result. Values stay in their own
+    units; no combined score is produced.
+    """
+
+    gate: str
+    name: str
+    value: float | str | bool | None = None
+    unit: str
+    basis: str
+
+
+class DeclaredDerived(WireModel):
+    """The line-by-line source split the annex prints verbatim."""
+
+    declared_inputs: list[FigureProvenance] = Field(default_factory=list)
+    derived_figures: list[FigureProvenance] = Field(default_factory=list)
+
+
 class GovernmentFit(WireModel):
     """The fit object returned at declaration intake."""
 
@@ -119,6 +148,10 @@ class GovernmentFit(WireModel):
         default=None, exclude_if=lambda value: value is None
     )
 
+    #: Always present: an empty declaration still has derived Schedule 3 and
+    #: advisory reference figures, and its absent inputs stay in the unknowns.
+    declared_vs_derived: DeclaredDerived
+
     @field_validator("screening_label")
     @classmethod
     def _label(cls, value: str) -> str:
@@ -132,6 +165,21 @@ class GovernmentFit(WireModel):
         if not value:
             raise ValueError("the unknowns list is part of the fit read")
         return value
+
+    @model_validator(mode="after")
+    def _split_agrees_with_the_gates(self) -> "GovernmentFit":
+        """The declared/derived split may not disagree with the gate figures."""
+        for row in self.declared_vs_derived.derived_figures:
+            if row.gate == "Schedule 3" and row.name == "threshold":
+                if not _numbers_equal(row.value, self.schedule3.threshold.value):
+                    raise ValueError("declared/derived split disagrees with the Schedule 3 threshold")
+            if row.gate == "Schedule 3" and row.name == "siteAreaHa":
+                if not _numbers_equal(row.value, self.schedule3.site_area_ha):
+                    raise ValueError("declared/derived split disagrees with siteAreaHa")
+            if row.gate == "HKPSG" and row.name == "residentialBufferM":
+                if not _numbers_equal(row.value, self.hkpsg.residential_buffer_m):
+                    raise ValueError("declared/derived split disagrees with the HKPSG figure")
+        return self
 
 
 class DeclarationIntake(WireModel):

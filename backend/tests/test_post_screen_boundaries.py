@@ -41,7 +41,8 @@ def test_absent_date_omits_the_field_and_changes_nothing_else() -> None:
     assert "postScreenBoundaries" not in without
     with_date = government_fit({"submissionDate": "2025-06-01"})
     assert "postScreenBoundaries" in with_date
-    # The only other difference is the standing assumption the window adds.
+    # G11 adds exactly: the boundary field, the standing assumption, and the
+    # post-screen rows in the G15 declared/derived split. Nothing else moves.
     stripped = dict(with_date)
     stripped.pop("postScreenBoundaries")
     stripped["assumptions"] = [
@@ -49,6 +50,14 @@ def test_absent_date_omits_the_field_and_changes_nothing_else() -> None:
         for line in with_date["assumptions"]
         if not line.startswith("Post-screen boundaries are date arithmetic")
     ]
+    split = dict(stripped["declaredVsDerived"])
+    split["declaredInputs"] = [
+        r for r in split["declaredInputs"] if r["gate"] != "Post-screen"
+    ]
+    split["derivedFigures"] = [
+        r for r in split["derivedFigures"] if r["gate"] != "Post-screen"
+    ]
+    stripped["declaredVsDerived"] = split
     assert stripped == without
 
 

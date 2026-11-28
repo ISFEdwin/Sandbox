@@ -763,6 +763,28 @@
         "title": "DeclarationIntakeResult",
         "type": "object"
       },
+      "DeclaredDerived": {
+        "additionalProperties": false,
+        "description": "The line-by-line source split the annex prints verbatim.",
+        "properties": {
+          "declaredInputs": {
+            "items": {
+              "$ref": "#/components/schemas/FigureProvenance"
+            },
+            "title": "Declaredinputs",
+            "type": "array"
+          },
+          "derivedFigures": {
+            "items": {
+              "$ref": "#/components/schemas/FigureProvenance"
+            },
+            "title": "Derivedfigures",
+            "type": "array"
+          }
+        },
+        "title": "DeclaredDerived",
+        "type": "object"
+      },
       "DefaultCamera": {
         "additionalProperties": false,
         "description": "Union of §4.2.1's DDL comment and §3.2.1's API example.\n\n``longitude``/``latitude`` are optional; the scene service fills them from\n``center`` so the frontend always receives a complete camera.",
@@ -838,6 +860,53 @@
         "title": "EnvParams",
         "type": "object"
       },
+      "FigureProvenance": {
+        "additionalProperties": false,
+        "description": "One figure's provenance: declared input or tool-derived reference result.\n\nThis is traceability, not an assessment result. Values stay in their own\nunits; no combined score is produced.",
+        "properties": {
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "gate": {
+            "title": "Gate",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "gate",
+          "name",
+          "unit",
+          "basis"
+        ],
+        "title": "FigureProvenance",
+        "type": "object"
+      },
       "GovernmentFit": {
         "additionalProperties": false,
         "description": "The fit object returned at declaration intake.",
@@ -855,6 +924,9 @@
             },
             "title": "Assumptions",
             "type": "array"
+          },
+          "declaredVsDerived": {
+            "$ref": "#/components/schemas/DeclaredDerived"
           },
           "eaMayBeRequired": {
             "anyOf": [
@@ -926,7 +998,8 @@
           "furtherInformation",
           "section44",
           "hkpsg",
-          "asAt"
+          "asAt",
+          "declaredVsDerived"
         ],
         "title": "GovernmentFit",
         "type": "object"

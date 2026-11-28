@@ -11,6 +11,14 @@ The page has these parts, in this order:
 5. Advisory distances, marked as not a pass or a fail. Open-space separations are labelled `active-open-space`. They are not residential buffers.
 6. Superseded tests not applied, including the repealed Schedule 3 area, the repealed population test, P.2, and the 20/10/5 m residential misreading.
 7. The assumption register and the further-information list.
+8. **Declared vs. derived (added 28 Nov 2026, G15):** per gate, which figures the party declared and
+   which the tool derived — declared inputs are marked "not independently verified"; derived figures
+   name their basis (e.g. site area = coverageFraction × districtAreaHa; the Schedule 3 threshold read
+   from the reference entry). The block reads the fit's own `declaredVsDerived` object, not the gate
+   prose, and a validator makes a split that disagrees with a gate figure fail rather than render.
+
+The closing non-determination caveat is always the last line. The declared/derived block is additive
+and never reorders the earlier sections.
 
 The annex is not an environmental permit and not a section 16 decision. It sits with the attribution annex in [ATTRIBUTION.md](ATTRIBUTION.md) as material for the regulatory templates in TODO B5. The AVA velocity ratios the templates also need stay in `backend/data/reference/hsk_ava_reference.json`. This annex does not convert a frontal-area figure into a velocity ratio.
 

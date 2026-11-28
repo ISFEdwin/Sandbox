@@ -567,6 +567,15 @@ upgrades it to a determination.
       officer can follow the chain without opening the parameter card.
       *Why:* in a s. 16 review the first question is "who supplied this number". Making the declared/computed split explicit is
       cheap traceability that directly serves the reviewer the annex is pasted for.
+      **Met (28 Nov 2026).** The fit carries a validated `declaredVsDerived` object (`declaredInputs` + `derivedFigures`), and
+      `render_screening_basis_annex` prints a "Declared vs. derived" block from it after the further-information list and before
+      the closing caveat. Declared inputs are labelled "not independently verified"; derived figures name their basis (site area
+      = coverageFraction × districtAreaHa; Schedule 3 threshold from the reference entry; HKPSG buffer from declared road class;
+      post-screen day offsets from the stated submissionDate). A `GovernmentFit` model validator makes a split that disagrees
+      with a gate figure fail, so the annex and the fit cannot disagree. `tests/test_declared_derived_annex.py` (7 tests) covers
+      the block's presence and position, section order, derived area == `schedule3.siteAreaHa`, the reference-file threshold,
+      declared-input listing, and the tamper-fails check. The block is additive; the default response gains only the
+      `declaredVsDerived` field, which is the intended G15 change.
 
 - [ ] **G16 `[P2]` Operational Code of Practice — inputs, size bands, disclosure, dispute path.** `docs/CODE_OF_PRACTICE.md` currently
       covers only the liability section (what a fit assertion is and is not); TODO A4's remaining sections are open.

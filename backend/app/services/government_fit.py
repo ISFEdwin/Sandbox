@@ -1182,6 +1182,145 @@ def _post_screen_boundaries(
     return boundaries
 
 
+#: Declaration fields and the gate they inform. Labels and units describe the
+#: input only; a declared distance is not thereby a verified designation fact.
+_DECLARED_INPUTS = (
+    ("site_area_ha", "Schedule 3", "siteAreaHa", "ha", "declared site area"),
+    ("coverage_fraction", "Schedule 3", "coverageFraction", "share", "declared coverage fraction"),
+    ("district_area_ha", "Schedule 3", "districtAreaHa", "ha", "declared district area"),
+    ("population", "Schedule 3", "population", "persons", "declared population; not applied to the current test"),
+    ("flat_count", "P.2", "flatCount", "flats", "declared flat count; P.2 is repealed and not applied"),
+    ("served_by_public_sewerage", "P.2", "servedByPublicSewerage", "boolean", "declared sewerage status; not applied"),
+    ("ozp_column", "Town planning", "ozpColumn", "column", "declared OZP column"),
+    ("road_class", "A.1", "roadClass", "class", "declared road class"),
+    ("road_length_m", "A.1", "roadLengthM", "m", "declared road length; A.1 has no length threshold"),
+    ("road_screening", "HKPSG", "roadScreening", "boolean", "declared road screening"),
+    ("reclamation_ha", "C.1 / C.2", "reclamationHa", "ha", "declared reclamation area"),
+    ("reclamation_specified_area_seaward_m", "C.2", "reclamationSpecifiedAreaSeawardM", "m", "declared distance to seaward specified area"),
+    ("reclamation_specified_area_landward_m", "C.2", "reclamationSpecifiedAreaLandwardM", "m", "declared distance to landward specified area"),
+    ("reclamation_residential_m", "C.2", "reclamationResidentialM", "m", "declared distance to existing residential area"),
+    ("dredging_m3", "C.12", "dredgingM3", "m3", "declared dredging volume"),
+    ("dredging_specified_area_seaward_m", "C.12", "dredgingSpecifiedAreaSeawardM", "m", "declared distance to seaward specified area"),
+    ("dredging_specified_area_landward_m", "C.12", "dredgingSpecifiedAreaLandwardM", "m", "declared distance to landward specified area"),
+    ("dredging_residential_m", "C.12", "dredgingResidentialM", "m", "declared residential distance; C.12 has no residential limb"),
+    ("stp_m3_per_day", "F.1 / F.2", "stpM3PerDay", "m3/day", "declared sewage-treatment capacity"),
+    ("stp_receiver_m", "F.2", "stpReceiverM", "m", "declared distance to a receiver named in F.2"),
+    ("channel_width_m", "I.1", "channelWidthM", "m", "declared channel width"),
+    ("channel_named_area_m", "I.1", "channelNamedAreaM", "m", "declared distance to an area named in I.1(b)"),
+    ("deep_bay_buffer_zone", "P.1", "deepBayBufferZone", "zone", "declared Deep Bay buffer zone; not map-verified"),
+    ("use", "P.1 / EA", "use", "use", "declared use"),
+    ("nteh", "P.1", "nteh", "boolean", "declared New Territories exempted house status"),
+    ("in_sensitive_area", "Q.1", "inSensitiveArea", "boolean", "declared sensitive-area status"),
+    ("rock_cavern", "Q.2", "rockCavern", "boolean", "declared rock-cavern status"),
+    ("rock_cavern_portal_m", "Q.2", "rockCavernPortalM", "m", "declared rock-cavern portal distance"),
+    ("contiguous_same_or_associated_persons", "Section 4(4)", "contiguousSameOrAssociatedPersons", "boolean", "declared contiguity and association; no aggregation is asserted"),
+    ("may_cause_impacts", "EA", "mayCauseImpacts", "boolean", "declared Annex B impact limb"),
+    ("pollution_sensitive", "EA", "pollutionSensitive", "boolean", "declared Annex B pollution-sensitivity limb"),
+    ("major_or_large_scale", "EA", "majorOrLargeScale", "boolean", "declared Annex B scale limb"),
+    ("receiver_distance_road_m", "HKPSG", "receiverDistanceRoadM", "m", "declared road receiver distance; not map-verified"),
+    ("receiver_distance_rail_m", "HKPSG", "receiverDistanceRailM", "m", "declared rail receiver distance; not map-verified"),
+    ("rail_type", "HKPSG", "railType", "type", "declared rail type"),
+    ("within_nef_25", "HKPSG", "withinNef25", "boolean", "declared NEF 25 status; no contour is computed"),
+    ("planning_permission_date", "Town planning", "planningPermissionDate", "date", "declared planning permission date"),
+    ("submission_date", "Post-screen", "submissionDate", "date", "stated submission date used only for advisory date arithmetic"),
+)
+
+
+def _declared_vs_derived(
+    intake: DeclarationIntake,
+    fit: Mapping[str, Any],
+) -> dict[str, list[dict[str, Any]]]:
+    """The source of every figure the annex shows. No prose is re-parsed.
+
+    ``fit`` here is the plain (snake_case) gate-result dict, before wire
+    serialisation; the split it returns uses camelCase output keys.
+    """
+    declared = [
+        {
+            "gate": gate,
+            "name": wire_name,
+            "value": value.isoformat() if isinstance(value, date) else value,
+            "unit": unit,
+            "basis": basis,
+        }
+        for field, gate, wire_name, unit, basis in _DECLARED_INPUTS
+        if (value := getattr(intake, field)) is not None
+    ]
+    schedule3 = fit["schedule3"]
+    threshold = schedule3["threshold"]
+    derived = [
+        {
+            "gate": "Schedule 3",
+            "name": "threshold",
+            "value": threshold["value"],
+            "unit": threshold["unit"],
+            "basis": (
+                f"derived from reference entry {threshold['id']}; comparator "
+                f"{threshold['comparator']}; effective {threshold['effective_date']}"
+            ),
+        }
+    ]
+    if intake.coverage_fraction is not None and intake.district_area_ha is not None:
+        implied = intake.coverage_fraction * intake.district_area_ha
+        area = schedule3["site_area_ha"]
+        agrees = area is not None and _areas_agree(area, implied)
+        derived.append(
+            {
+                "gate": "Schedule 3",
+                "name": "siteAreaHa",
+                "value": area if agrees else None,
+                "unit": "ha",
+                "basis": (
+                    f"derived as coverageFraction {_fmt(intake.coverage_fraction)} x "
+                    f"districtAreaHa {_fmt(intake.district_area_ha)} ha = "
+                    f"{_fmt(implied)} ha"
+                    + (
+                        "; the fit uses this derived area"
+                        if area is not None and intake.site_area_ha is None
+                        else "; compared with the declared area"
+                        if agrees
+                        else "; conflicts with the declared area, so the fit uses neither"
+                    )
+                ),
+            }
+        )
+    for flag in fit["schedule2"]:
+        reference = flag["threshold"]
+        derived.append(
+            {
+                "gate": f"Schedule 2 {flag['item']}",
+                "name": "threshold",
+                "value": reference["value"],
+                "unit": reference["unit"],
+                "basis": f"derived from reference entry {reference['id']}",
+            }
+        )
+    if fit["hkpsg"]["residential_buffer_m"] is not None:
+        derived.append(
+            {
+                "gate": "HKPSG",
+                "name": "residentialBufferM",
+                "value": fit["hkpsg"]["residential_buffer_m"],
+                "unit": "m",
+                "basis": "derived from the declared road class and screening through the reference file; advisory only",
+            }
+        )
+    for boundary in fit.get("post_screen_boundaries") or []:
+        derived.append(
+            {
+                "gate": "Post-screen",
+                "name": boundary["instrument_id"],
+                "value": boundary["days_from_submission"],
+                "unit": "days",
+                "basis": (
+                    f"derived from stated submissionDate to {boundary['boundary_date']}; "
+                    "advisory date arithmetic, not a deadline determination"
+                ),
+            }
+        )
+    return {"declaredInputs": declared, "derivedFigures": derived}
+
+
 def government_fit(payload: DeclarationIntake | Mapping[str, Any]) -> dict[str, Any]:
     """The fit object for one declaration. Thresholds are read from the file."""
     intake = (
@@ -1249,25 +1388,26 @@ def government_fit(payload: DeclarationIntake | Mapping[str, Any]) -> dict[str, 
             "A Schedule 2 flag is read against section 9(1). This read does not decide "
             "whether the prohibition applies to a person or to the works."
         )
-    model = GovernmentFit.model_validate(
-        {
-            "screening_label": SCREENING_LABEL,
-            "not_a_determination": True,
-            "schedule3": schedule3,
-            "schedule2": flags,
-            "planning_permission": planning,
-            "ea_may_be_required": ea,
-            "assumptions": standing + assumptions,
-            "further_information": (
-                _standing_unknowns(index) + _geographic_unknowns(intake) + further
-            ),
-            "section44": section44,
-            "hkpsg": hkpsg,
-            "as_at": as_at,
-            "post_screen_boundaries": boundaries,
-        }
-    )
-    return model.model_dump(by_alias=True)
+    fit = {
+        "screening_label": SCREENING_LABEL,
+        "not_a_determination": True,
+        "schedule3": schedule3,
+        "schedule2": flags,
+        "planning_permission": planning,
+        "ea_may_be_required": ea,
+        "assumptions": standing + assumptions,
+        "further_information": (
+            _standing_unknowns(index) + _geographic_unknowns(intake) + further
+        ),
+        "section44": section44,
+        "hkpsg": hkpsg,
+        "as_at": as_at,
+        "post_screen_boundaries": boundaries,
+    }
+    # The split reads the gate results, not the gate prose, so the annex and
+    # the fit cannot disagree about which figures were declared or derived.
+    fit["declared_vs_derived"] = _declared_vs_derived(intake, fit)
+    return GovernmentFit.model_validate(fit).model_dump(by_alias=True)
 
 
 def _entry_line(entry: Mapping[str, Any]) -> str:
@@ -1380,6 +1520,26 @@ def render_screening_basis_annex(fit: Mapping[str, Any]) -> str:
     lines.append("Further information")
     for item in fit["furtherInformation"]:
         lines.append(f"- {item}")
+    lines.append("")
+    # G15: additive, before the closing caveat. Figures come from the fit's own
+    # declared/derived split, not from re-parsing the gate prose above.
+    split = fit["declaredVsDerived"]
+    lines.append("Declared vs. derived")
+    lines.append("- Declared inputs (supplied by the party; not independently verified):")
+    if split["declaredInputs"]:
+        for row in split["declaredInputs"]:
+            lines.append(
+                f"  - {row['gate']} · {row['name']}: {_fmt(row['value'])} {row['unit']} — "
+                f"{row['basis']}"
+            )
+    else:
+        lines.append("  - none supplied; missing facts remain in Further information.")
+    lines.append("- Derived figures (computed by the tool or read from the reference file):")
+    for row in split["derivedFigures"]:
+        lines.append(
+            f"  - {row['gate']} · {row['name']}: {_fmt(row['value'])} {row['unit']} — "
+            f"{row['basis']}"
+        )
     lines.append("")
     lines.append(
         "This annex is not an environmental permit, a section 16 decision, or a "
