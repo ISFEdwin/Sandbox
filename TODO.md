@@ -49,11 +49,18 @@ The next four weeks decide whether this is a pilot or a slide deck.
 - [ ] **A3b `[P1]` Governance slide.** The new deck covers the precedent slide; it still needs the Code of Practice
       and governance slide, which depends on A4.
 
-- [ ] **A4 `[P0]` Code of Practice v0.1.** Inputs required, size bands, disclosure rules, what a declaration asserts,
+- [x] **A4 `[P0]` Code of Practice v0.1.** Inputs required, size bands, disclosure rules, what a declaration asserts,
       and the dispute path. Ten pages, not fifty.
       *Done when:* a project office could attach it to a contract without asking you what it means.
       *Now has something to reference:* the attribution definitions in `docs/ATTRIBUTION.md` are the section the Code
       of Practice will point at, so A4 is less of a blank page than it was.
+      **Met (28 Nov 2026).** `docs/CODE_OF_PRACTICE.md` now carries the liability section plus the four operating
+      sections: inputs (what a declaration may/may not hold; a missing fact is `furtherInformation`, never a default;
+      declared is not verified), size bands (screening-grade; the 43.5 ha window; no piped-network hydrology; SVR/LVR
+      deliberately null), disclosure rules (share only whole, with the label and unknowns list attached; never a flag as
+      a decision; export rather than retype), and the dispute path (advisory read; disagreement recorded, not
+      adjudicated; the decision stays with the authority). It remains a vendor proposal for adoption, not a co-signed
+      standard — that is C4.
 
 - [ ] **A5 `[P0]` Incorporate and name two full-time people.** Company by shares, founder holding ≥51%.
       *Done when:* incorporation certificate plus two named FTEs.
@@ -599,6 +606,10 @@ upgrades it to a determination.
       fit read, and a dispute path; A4 closes.
       *Why:* the liability section is a shield, not a working standard. A consultancy cannot operate to "it is not a determination"
       alone — it needs to know what it may feed the tool and how to disclose the read to a client or an agency.
+      **Met (28 Nov 2026).** `docs/CODE_OF_PRACTICE.md` gained the four operating sections — inputs, size bands,
+      disclosure rules, dispute path — alongside the existing liability section. A4 is now marked met. The document is
+      explicit that it is a vendor proposal for adoption (C4 is the co-signing step), and that a fit read is advisory
+      and never a permit, a s. 16 / s. 12A decision, or a s. 4(4) aggregation. Documentation only; no code changed.
 
 - [ ] **G17 `[P2]` Resolve the public-repo disclosure conflict recorded in `AGENTS.md` rule 4.** Fee figures, competitor prices and one
       named firm were committed under `deliverables/` on 27 Nov 2026 by Edwin's decision; E3 still says the opposite and needs
