@@ -706,6 +706,18 @@
             ],
             "title": "Stpreceiverm"
           },
+          "submissionDate": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submissiondate"
+          },
           "use": {
             "anyOf": [
               {
@@ -872,6 +884,20 @@
           },
           "planningPermission": {
             "$ref": "#/components/schemas/PlanningPermissionRead"
+          },
+          "postScreenBoundaries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PostScreenBoundary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postscreenboundaries"
           },
           "schedule2": {
             "items": {
@@ -1921,6 +1947,62 @@
           "note"
         ],
         "title": "PlanningPermissionRead",
+        "type": "object"
+      },
+      "PostScreenBoundary": {
+        "additionalProperties": false,
+        "description": "A post-screen instrument within the lookahead of a stated submission date.\n\nAdvisory date arithmetic on stated inputs. Never a permit expiry, a legal\ndeadline determination, or a finding that an instrument applies.",
+        "properties": {
+          "advisoryOnly": {
+            "const": true,
+            "default": true,
+            "title": "Advisoryonly",
+            "type": "boolean"
+          },
+          "boundaryDate": {
+            "title": "Boundarydate",
+            "type": "string"
+          },
+          "daysFromSubmission": {
+            "title": "Daysfromsubmission",
+            "type": "integer"
+          },
+          "instrument": {
+            "title": "Instrument",
+            "type": "string"
+          },
+          "instrumentId": {
+            "title": "Instrumentid",
+            "type": "string"
+          },
+          "notADeadlineDetermination": {
+            "const": true,
+            "default": true,
+            "title": "Notadeadlinedetermination",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "upcoming",
+              "recently_passed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrumentId",
+          "instrument",
+          "boundaryDate",
+          "daysFromSubmission",
+          "status",
+          "note"
+        ],
+        "title": "PostScreenBoundary",
         "type": "object"
       },
       "ProjectModel": {
@@ -4202,7 +4284,7 @@
     },
     "/api/scenes/{scene_id}/compare-schemes": {
       "post": {
-        "description": "POST /api/scenes/{sceneId}/compare-schemes\n\nTwo schemes on one set of axes. Request body::\n\n    {\n      \"a\": {\"planIds\": [], \"label\": \"Today\"},\n      \"b\": {\"planIds\": [\"...\"], \"label\": \"HSK Park + MTR\"},\n      \"rainfallMm\": 450, \"temperatureC\": 30, \"tideState\": \"low\"\n    }\n\n``a`` and ``b`` are scored against the same baseline and the same storm.\nThe response's rows keep their own units and ``combinedScore`` is null on\nevery call -- the axis-by-axis read is the product, not a ranking.\n\nThe wind corridor is returned as a GeoJSON LineString per scheme, so the map\ncan draw the same walk the row reports rather than a second computation.",
+        "description": "POST /api/scenes/{sceneId}/compare-schemes\n\nTwo schemes on one set of axes. Request body::\n\n    {\n      \"a\": {\"planIds\": [], \"label\": \"Today\"},\n      \"b\": {\"planIds\": [\"...\"], \"label\": \"HSK Park + MTR\"},\n      \"rainfallMm\": 450, \"temperatureC\": 30, \"tideState\": \"low\"\n    }\n\n``a`` and ``b`` are scored against the same baseline and the same storm.\nThe response's rows keep their own units and ``combinedScore`` is null on\nevery call -- the axis-by-axis read is the product, not a ranking.\n\nThe wind corridor is returned as a GeoJSON LineString per scheme, so the map\ncan draw the same walk the row reports rather than a second computation.\n\nThe per-cell fields behind the rows are differenced and returned as\n``mapDiff``: heat always, routed flood when both schemes have it. A layer\nthat cannot be compared is returned refused with its reason, never as an\nempty picture -- \"no change\" and \"not comparable\" are different answers.",
         "operationId": "post_compare_schemes_api_scenes__scene_id__compare_schemes_post",
         "parameters": [
           {

@@ -11,6 +11,7 @@ Field names follow the intake object: ``schedule3``, ``schedule2``,
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -81,6 +82,23 @@ class HkpsgAdvisory(WireModel):
     note: str
 
 
+class PostScreenBoundary(WireModel):
+    """A post-screen instrument within the lookahead of a stated submission date.
+
+    Advisory date arithmetic on stated inputs. Never a permit expiry, a legal
+    deadline determination, or a finding that an instrument applies.
+    """
+
+    instrument_id: str
+    instrument: str
+    boundary_date: str
+    days_from_submission: int
+    status: Literal["upcoming", "recently_passed"]
+    note: str
+    advisory_only: Literal[True] = True
+    not_a_deadline_determination: Literal[True] = True
+
+
 class GovernmentFit(WireModel):
     """The fit object returned at declaration intake."""
 
@@ -95,6 +113,11 @@ class GovernmentFit(WireModel):
     section44: Section44Read
     hkpsg: HkpsgAdvisory
     as_at: dict[str, str]
+    #: Omitted from the wire when no submissionDate was supplied, so the default
+    #: response is unchanged. Never guessed from the reference file's readOn.
+    post_screen_boundaries: list[PostScreenBoundary] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @field_validator("screening_label")
     @classmethod
@@ -151,6 +174,9 @@ class DeclarationIntake(WireModel):
     rail_type: Literal["mtr", "kcr", "lrt"] | None = None
     within_nef_25: bool | None = None
     planning_permission_date: str | None = None
+    #: Optional ISO date the consultancy reads the annex at. Absent by default,
+    #: never required, never guessed; when absent the boundary read is omitted.
+    submission_date: date | None = None
 
     @model_validator(mode="after")
     def _measures(self) -> "DeclarationIntake":

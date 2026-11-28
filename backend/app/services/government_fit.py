@@ -1017,6 +1017,87 @@ def _as_at(
     }
 
 
+#: Lookahead/lookback around a stated submission date for the post-screen
+#: instruments (TODO G11). One constant, so the window is a one-line change.
+_POST_SCREEN_LOOKAHEAD_DAYS = 180
+
+
+def _add_months(day: date, months: int) -> date:
+    """Calendar-month addition, clamped to the month's last day."""
+    month_index = day.month - 1 + months
+    year = day.year + month_index // 12
+    month = month_index % 12 + 1
+    if month == 12:
+        last = date(year + 1, 1, 1).toordinal() - 1
+    else:
+        last = date(year, month + 1, 1).toordinal() - 1
+    return date(year, month, min(day.day, date.fromordinal(last).day))
+
+
+def _post_screen_boundaries(
+    as_at: Mapping[str, Any], submission_date: date | None
+) -> list[dict[str, Any]] | None:
+    """Post-screen instruments near a stated submission date. Pure.
+
+    Returns ``None`` when no date was supplied, so the read is unchanged from
+    today. Each row is advisory date arithmetic on stated inputs -- never a
+    permit expiry, a legal deadline determination, or a finding that the
+    instrument applies to this project.
+    """
+    if submission_date is None:
+        return None
+    aqo_months = int(as_at["aqoVariationOfEpMonths"])
+    aqo_effective = date.fromisoformat(as_at["aqoEffective"])
+    instruments = (
+        (
+            "eiao.tm.effective",
+            "Amended EIAO Technical Memorandum",
+            date.fromisoformat(as_at["tmEffective"]),
+            "the amended TM applies from this date, so the assessment is read against it.",
+        ),
+        (
+            "eiao.tm.transition_closed",
+            "TM transitional route for EIA-report approval",
+            date.fromisoformat(as_at["tmTransitionClosed"]),
+            "the transitional route closed after this date; an application after it is read "
+            "against the amended TM.",
+        ),
+        (
+            "apco.aqo.effective",
+            "Air Quality Objectives",
+            aqo_effective,
+            "the AQOs from this date apply at the date of decision.",
+        ),
+        (
+            "apco.aqo.vep_months",
+            "Variation-of-EP transition under the updated AQOs",
+            _add_months(aqo_effective, aqo_months),
+            f"the {aqo_months}-month variation-of-EP transition window closes on this date for "
+            "an environmental permit issued before the AQO effective date. This is not a "
+            "statement that any permit expires.",
+        ),
+    )
+    boundaries: list[dict[str, Any]] = []
+    for instrument_id, instrument, boundary, affects in instruments:
+        delta = (boundary - submission_date).days
+        if abs(delta) > _POST_SCREEN_LOOKAHEAD_DAYS:
+            continue
+        boundaries.append(
+            {
+                "instrument_id": instrument_id,
+                "instrument": instrument,
+                "boundary_date": boundary.isoformat(),
+                "days_from_submission": delta,
+                "status": "upcoming" if delta >= 0 else "recently_passed",
+                "note": f"Advisory only: {affects}",
+                "advisory_only": True,
+                "not_a_deadline_determination": True,
+            }
+        )
+    boundaries.sort(key=lambda row: (abs(row["days_from_submission"]), row["boundary_date"]))
+    return boundaries
+
+
 def government_fit(payload: DeclarationIntake | Mapping[str, Any]) -> dict[str, Any]:
     """The fit object for one declaration. Thresholds are read from the file."""
     intake = (
@@ -1045,6 +1126,7 @@ def government_fit(payload: DeclarationIntake | Mapping[str, Any]) -> dict[str, 
     hkpsg = _hkpsg(intake, index, road, further)
     as_at = _as_at(document, index)
     plan = _live(index, "ozp.s_hsk_4.identity")
+    boundaries = _post_screen_boundaries(as_at, intake.submission_date)
 
     standing = [
         "This is a broad-brush fit read and not a statutory determination.",
@@ -1066,6 +1148,13 @@ def government_fit(payload: DeclarationIntake | Mapping[str, Any]) -> dict[str, 
             f"gazetted {plan['effectiveDate']}. Zone Notes were not read."
         ),
     ]
+    if boundaries is not None:
+        standing.append(
+            "Post-screen boundaries are date arithmetic on the stated submission date and the "
+            "reference file's as-at dates, within a "
+            f"{_POST_SCREEN_LOOKAHEAD_DAYS}-day window. Advisory only. This is not a legal "
+            "deadline determination and not a statement that any permit expires."
+        )
     if schedule3["triggered"]:
         standing.append(
             "Schedule 3 is flagged. Section 9(5) means a Schedule 3 listing does not "
@@ -1089,6 +1178,7 @@ def government_fit(payload: DeclarationIntake | Mapping[str, Any]) -> dict[str, 
             "section44": section44,
             "hkpsg": hkpsg,
             "as_at": as_at,
+            "post_screen_boundaries": boundaries,
         }
     )
     return model.model_dump(by_alias=True)
@@ -1133,6 +1223,27 @@ def render_screening_basis_annex(fit: Mapping[str, Any]) -> str:
             f"- Plan identity only: {as_at['hskHtPlan']}, approved {as_at['hskHtApprovedOn']}, "
             f"gazetted {as_at['hskHtGazettedOn']}. Zone Notes were not read."
         ),
+    ]
+    # G11: advisory boundary block, only when a submissionDate was supplied.
+    # Without one the annex is byte-identical to before this block existed.
+    boundaries = fit.get("postScreenBoundaries")
+    if boundaries:
+        lines.append("- Post-screen boundaries against the stated submission date (advisory):")
+        for boundary in boundaries:
+            when = (
+                f"in {boundary['daysFromSubmission']} days"
+                if boundary["daysFromSubmission"] >= 0
+                else f"{-boundary['daysFromSubmission']} days before the submission date"
+            )
+            lines.append(
+                f"  - {boundary['instrument']}: {boundary['boundaryDate']} ({when}). "
+                f"{boundary['note']}"
+            )
+        lines.append(
+            "  - Date arithmetic on stated inputs only. Not a legal deadline determination; "
+            "no permit expiry is asserted."
+        )
+    lines += [
         "",
         "Gate flags",
         f"- Schedule 3: {fit['schedule3']['flag']}. {fit['schedule3']['reason']}",

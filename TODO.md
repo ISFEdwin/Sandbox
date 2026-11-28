@@ -508,6 +508,16 @@ upgrades it to a determination.
       boundary that affects the read (e.g. a VEP transition window closing), rather than only listing the dates.
       *Why:* a consultancy reads the annex at a real submission date, not at the date the reference file was written. Stating the
       dates is compliance hygiene; flagging the one that is about to bite is assistance. Neither asserts a determination.
+      **Met (28 Nov 2026).** `DeclarationIntake.submission_date` (wire `submissionDate`) is an optional ISO date, absent by
+      default and never guessed. `_post_screen_boundaries(as_at, submission_date)` is pure and returns `None` with no date, so
+      `postScreenBoundaries` is omitted from the fit (`exclude_if` on `None`) and the default response and annex are unchanged.
+      With a date, `_POST_SCREEN_LOOKAHEAD_DAYS = 180` selects the post-screen instruments near it — TM effective, transitional
+      close, AQO effective, and the AQO + 36-month variation-of-EP close — each advisory with `advisoryOnly` and
+      `notADeadlineDetermination` true, plus a standing assumption that this is date arithmetic on stated inputs, not a legal
+      deadline determination. The annex renders one block under "As at" only when present. `tests/test_post_screen_boundaries.py`
+      (10 tests) covers absent-date invariance, in-window flagging, the VEP close (11 Apr 2025 + 36 months = 11 Apr 2028), a
+      far-outside date flagging none, and advisory-only wording. Contract regenerated with pinned pydantic; the only
+      `additionalProperties` line is the new model's own.
 
 - [ ] **G12 `[P2]` Site-specific distance verification (screening-grade), not declared-only.** C.2 limbs, I.1, receiver distances and
       the Deep Bay Buffer Zone overlap are accepted as declared facts and never checked against a designation map — the annex says
