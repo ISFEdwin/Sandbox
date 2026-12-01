@@ -574,11 +574,19 @@ no fit-read field is removed. Added fit-read fields are `submissionDate`,
 drift was found. Local `oasdiff` is not installed, so the breaking-change classifier was not run locally; the CI
 job retains it.
 
-**Default-behaviour changes.** With no `submissionDate`, `postScreenBoundaries` is absent; with no
-`evidencePack=true`, `evidencePack` is absent. G11 and G13 therefore add no default-response field, and G14
-adds only a separate opt-in export route. G15 adds `declaredVsDerived` and the annex's "Declared vs. derived"
-block. G12 adds cannot-verify `furtherInformation` entries only when a corresponding geographic fact is
-declared. All are intentional; none changes a computed figure.
+**Default-behaviour changes, proved by before/after captures (1 Dec 2026).** A scratch harness extracted
+only `backend/app` and `backend/data/reference` from the commits immediately before and after each feature and
+ran both with the same pinned interpreter. For G11 (`8b70ff6`→`8dd71c1`), G13 (`cc4befd`→`1770b61`) and G14
+(`1770b61`→`5b5ce23`), the complete no-option intake JSON and annex were identical; the before/after hashes were
+`1b33f404…35c97b` / same for G11 and `4030e017…9f329f18` / same for G13 and G14. G15's before/after changed
+only by `declaredVsDerived` and seven additive annex lines. The final no-option response versus pre-G10 likewise
+differs only by that G15 field and block. Separately, G12 adds exactly one cannot-verify unknown for the declared
+150 m `stpReceiverM` fixture. No computed figure changed.
+
+With no `submissionDate`, `postScreenBoundaries` is absent; with no `evidencePack=true`, `evidencePack` is
+absent. G11 and G13 therefore add no default-response field, and G14 adds only a separate opt-in export route.
+G15 adds `declaredVsDerived` and the annex's "Declared vs. derived" block. G12 adds cannot-verify
+`furtherInformation` entries only when a corresponding geographic fact is declared.
 
 **No silent number moves.** No threshold figure and no on-screen number changed; the frontend was not
 touched, so no §5 figure note is required for these items.

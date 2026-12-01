@@ -58,9 +58,9 @@ The next four weeks decide whether this is a pilot or a slide deck.
       sections: inputs (what a declaration may/may not hold; a missing fact is `furtherInformation`, never a default;
       declared is not verified), size bands (screening-grade; the 43.5 ha window; no piped-network hydrology; SVR/LVR
       deliberately null), disclosure rules (share only whole, with the label and unknowns list attached; never a flag as
-      a decision; export rather than retype), and the dispute path (advisory read; disagreement recorded, not
-      adjudicated; the decision stays with the authority). It remains a vendor proposal for adoption, not a co-signed
-      standard — that is C4.
+      a decision; export rather than retype), and the dispute path (advisory read; disagreement recorded in the operator's
+      case file, not adjudicated or persisted by intake; the decision stays with the authority). It remains a vendor proposal
+      for adoption, not a co-signed standard — that is C4.
 
 - [ ] **A5 `[P0]` Incorporate and name two full-time people.** Company by shares, founder holding ≥51%.
       *Done when:* incorporation certificate plus two named FTEs.
@@ -618,9 +618,11 @@ upgrades it to a determination.
       *Why:* the liability section is a shield, not a working standard. A consultancy cannot operate to "it is not a determination"
       alone — it needs to know what it may feed the tool and how to disclose the read to a client or an agency.
       **Met (28 Nov 2026).** `docs/CODE_OF_PRACTICE.md` gained the four operating sections — inputs, size bands,
-      disclosure rules, dispute path — alongside the existing liability section. A4 is now marked met. The document is
-      explicit that it is a vendor proposal for adoption (C4 is the co-signing step), and that a fit read is advisory
-      and never a permit, a s. 16 / s. 12A decision, or a s. 4(4) aggregation. Documentation only; no code changed.
+      disclosure rules, dispute path — alongside the existing liability section. A4 is now marked met. The document
+      distinguishes the 43.5 ha mapped window from the >50 ha Schedule 3 declaration test, and requires disputes to be
+      recorded in the operator's case file because intake stores nothing. It is explicit that the Code is a vendor proposal
+      for adoption (C4 is the co-signing step), and that a fit read is advisory and never a permit, a s. 16 / s. 12A
+      decision, or a s. 4(4) aggregation. Documentation only; no code changed.
 
 - [ ] **G17 `[P2]` Resolve the public-repo disclosure conflict recorded in `AGENTS.md` rule 4.** Fee figures, competitor prices and one
       named firm were committed under `deliverables/` on 27 Nov 2026 by Edwin's decision; E3 still says the opposite and needs

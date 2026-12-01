@@ -63,9 +63,12 @@ The read is **broad-brush and screening-grade**. It is valid only inside the bou
 holds, and it says so on every result.
 
 - **One study window.** The only prepared area is the Hung Shui Kiu–Ha Tsuen window, about **43.5 ha**.
-  A declared share of that district is converted to hectares and compared against the Schedule 3
-  threshold (more than 50 ha); on this grid that share is not 50 ha, and the tool does not present it
-  as one. A second district is a calibration project, not a parameter.
+  That is the mapped comparison window, **not a maximum declaration size**. Schedule 3 applies the
+  reference-file test of **more than 50 ha** to the declared or consistently derived project area; it
+  does not truncate a larger declaration to the study window. A declared share of the study district is
+  converted to hectares and compared against that threshold; on this grid that share is not 50 ha, and
+  the tool does not present it as one. A mapped run is valid only where its rasters cover the project;
+  a second district is a calibration project, not a parameter.
 - **Areas, not surveys.** Site area is a stated figure or a stated fraction of a stated district area.
   The tool does not survey a boundary, and a disagreement between a declared area and a derived one is
   reported, not resolved by choosing a winner.
@@ -74,9 +77,11 @@ holds, and it says so on every result.
 - **Wind is geometry, not a velocity ratio.** Site and local velocity ratios (SVR/LVR) are deliberately
   left null: Technical Circular 1/06 Annex A defines them from pedestrian test points this screening
   does not hold. Frontal-area density and the coarse channel solve are not substituted for them.
-- **Outside these bands the read does not extend itself.** A larger area, a second district, a piped
-  network, a real AVA, or a surveyed distance is out of scope, and the tool says so rather than
-  extrapolating.
+- **Outside these bands the read does not extend itself.** A second district, a mapped run whose rasters
+  do not cover the site, a piped network, a real AVA, or a surveyed distance is out of scope, and the tool
+  says so rather than extrapolating. A declaration area larger than the mapped window is not by itself a
+  reason to invent a Schedule 3 result: the arithmetic uses the declared area, while any map-based claim
+  still needs coverage.
 
 ## Disclosure rules
 
@@ -100,8 +105,9 @@ A fit read and its annex may be shared with a client or an agency **only as a wh
 
 ## Dispute path
 
-The read is **advisory**. When a party disagrees with a flag, the disagreement is recorded, not
-adjudicated by the tool.
+The read is **advisory**. When a party disagrees with a flag, the disagreement must be recorded **in the
+project office's or consultant's case file**, not adjudicated by the tool. The intake route stores
+nothing: it does not itself create a dispute record, assign a reviewer, or adjudicate evidence.
 
 1. **Name the disagreement.** Identify the gate and the figure in dispute — a declared input the party
    says is wrong, or a derived figure it says is miscomputed.
@@ -109,8 +115,9 @@ adjudicated by the tool.
    corrected figure and the read is recomputed. The tool does not overwrite a declared value to make a
    flag go away, and it does not pick a winner between two conflicting figures — it reports both and
    keeps the gap in `furtherInformation`.
-3. **Record, do not resolve.** The tool records that the flag is disputed and on what basis. It does
-   not decide the dispute, and it does not lower a flag because someone objects to it.
+3. **Record externally, do not resolve.** The operator records the disputed flag and its basis in the case
+   file and keeps it with the disclosed annex. The tool does not decide the dispute, and it does not lower a
+   flag because someone objects to it.
 4. **The decision stays with the authority.** A disagreement about whether an instrument applies, a
    designation, or a permit is for the relevant department or the Town Planning Board, on the party's
    own professional advice. The fit read neither makes nor overturns such a decision.
