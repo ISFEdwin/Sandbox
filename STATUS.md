@@ -185,7 +185,7 @@ because this repository is public.
 | A project enters the scene by editing `backend/data/projects/<id>.json` and re-running `scripts/seed_projects.py` | A third party cannot add a scheme without a developer and a redeploy, so every "bring your scheme" conversation is a demo request. The contract for a route exists (`docs/PROJECT_IMPORT.md`); the route does not | Before A1 can be a data entry rather than a commit — TODO H1 |
 | No view from below the development | Pitch is clamped to −88…−8 deg and collision detection keeps the eye above ground, so no pose looks up at an underside; and because both tilesets, the three projection models and the globe are all `backFaceCulling: true`, anything from beneath renders as background. Only the extruded 2.5D masses are closed volumes with a bottom | Before an underground tank or a foundation is shown to anyone as a volume — TODO H10/H11 |
 | `data/rasters/comparison/` is written but never pruned | Both `scheme_diff` and `wind_diagnostic` write there; `_prune_run_dir` covers `wetgrid_*` and `heatmap_*` only. The diff is content-addressed, so a new pair of PNGs lands whenever either scheme's inputs change. Under `STORE_MODE=file` the directory only grows, and the failure mode is every raster 404ing at once rather than one file going stale | Before the public demo carries a comparison that changes often — TODO A12 |
-| Public-repo fee disclosure (E3, resolved 28 Nov 2026) | Fee figures, competitor prices and one named firm are committed under `deliverables/` by Edwin's 27 Nov 2026 decision; E3 and AGENTS.md rule 4 now agree that a fee-bearing figure belongs under `deliverables/` only. The 28 Nov `git grep` found the product fee schedule outside `deliverables/` only in the comments recording the decision (`.gitignore`, `scripts/deck_diff.py`), not in any product surface | Never put a fee-bearing figure in a spec or a new document outside `deliverables/`; decks stay reproducible via `scripts/build_deeptech_deck.py` |
+| Public-repo fee disclosure (E3; rule conflict resolved 28 Nov 2026, location audit open 1 Dec 2026) | E3 and AGENTS.md rule 4 now agree that a fee-bearing figure belongs under `deliverables/` only. The grep found product/competitor fee figures outside it in `.gitignore`, `scripts/deck_diff.py`, `scripts/build_deeptech_deck.py`, and TODO DEC7; no files were moved | Before G17 can close: explicitly disposition those fee-bearing comments/source strings; decks stay reproducible via `scripts/build_deeptech_deck.py` |
 
 ---
 
@@ -559,21 +559,31 @@ every change; nothing added asserts a permit, a s. 16 / s. 12A decision, or a s.
 | G13 | On-demand evidence pack via `?evidencePack=true`, labelled `EVIDENCE_PACK_NOT_A_DECLARATION`, no persistence | 6 tests; thresholds hash round-trips; default response unchanged |
 | G14 | `POST /declarations/intake/export?format=markdown|docx`, read-only; `python-docx==1.2.0` pinned | 6 tests; identical figures across API/Markdown/DOCX |
 | G16 | `docs/CODE_OF_PRACTICE.md` gains inputs / size bands / disclosure / dispute path; closes A4 | Documentation only |
-| G17 | E3 rewritten as a dated location rule; AGENTS.md rule 4 and E3 agree; recorded in §5 | Documentation only; `git grep` audit reported in E3 |
+| G17 | E3 rewritten as a dated location rule; AGENTS.md rule 4 and E3 agree; recorded in §5 | Documentation only; **rule conflict resolved, location audit open**: fee figures were found in comments, the deck builder and TODO DEC7 |
 
-**Verification (28 Nov 2026, `.venv313`, Python 3.13.12, pydantic 2.13.5).** The CI-style per-file loop
-ran **39 suites, 0 failures** (the dual `__main__`-vs-pytest runner, not `pytest -q` alone). The
-label/unknowns negative test still fails when it should. `contracts/openapi.json` was regenerated with
-the pinned pydantic; the diff is purely additive (new `submissionDate`, `postScreenBoundaries`,
-`declaredVsDerived`, `evidencePack`, and the export route) — no `additionalProperties` drift.
+**Verification (1 Dec 2026, `.venv313`, Python 3.13.12, pydantic 2.13.5).** After the negative-control
+copy was created, the CI-style per-file loop was rerun over **38 committed suites, 0 failures** (the dual
+`__main__`-vs-pytest runner, not `pytest -q` alone), explicitly excluding the uncommitted
+`test_government_fit_negative_control.py`; no committed file had neither a `__main__` guard nor `def test_*`.
+The negative controls went red as required: dropping the label produced 3 failures and emptying
+`furtherInformation` produced 8. The original liability suite then passed 24 checks. `contracts/openapi.json`
+was regenerated with the pinned pydantic. Against `origin/main` it has **319 additions and 2 deletions**; the
+deletions are one existing comparison-route description line and one pre-existing request-schema `required` marker;
+no fit-read field is removed. Added fit-read fields are `submissionDate`,
+`postScreenBoundaries`, `declaredVsDerived` and `evidencePack`, plus the export route. No `additionalProperties`
+drift was found. Local `oasdiff` is not installed, so the breaking-change classifier was not run locally; the CI
+job retains it.
 
-**Default-behaviour invariance.** With no new option supplied, `postScreenBoundaries` and
-`evidencePack` are absent from the response and the annex is unchanged. G15's `declaredVsDerived` is
-the one intended additive field on the default response.
+**Default-behaviour changes.** With no `submissionDate`, `postScreenBoundaries` is absent; with no
+`evidencePack=true`, `evidencePack` is absent. G11 and G13 therefore add no default-response field, and G14
+adds only a separate opt-in export route. G15 adds `declaredVsDerived` and the annex's "Declared vs. derived"
+block. G12 adds cannot-verify `furtherInformation` entries only when a corresponding geographic fact is
+declared. All are intentional; none changes a computed figure.
 
 **No silent number moves.** No threshold figure and no on-screen number changed; the frontend was not
 touched, so no §5 figure note is required for these items.
 
 **Not closed honestly.** G12 is a documented gap: closing it as a real geographic verification needs a
-sourced designation layer plus site coordinates on the intake, neither of which exists. That work is
-open and is not claimed here.
+sourced designation layer plus site coordinates on the intake, neither of which exists. G17's rule conflict is
+resolved, but its fee-location audit is not clean: the occurrences outside `deliverables/` are named in TODO E3 and
+remain for explicit disposition. Neither residual gap is claimed as complete.

@@ -51,7 +51,7 @@ Board: <https://trello.com/b/Bz0W639T/sandbox> mirrors TODO §A–H across Done 
 | [docs/PROJECT_IMPORT.md](docs/PROJECT_IMPORT.md) | The import contract: three tiers, two-phase route with `dryRun`, report shape, refusal list | **Spec only** (H0). Nothing built |
 | [docs/GOVERNMENT_CRITERIA_FIT.md](docs/GOVERNMENT_CRITERIA_FIT.md) | Each axis → the statutory gate → where the tool stops | Built (G1) |
 | [docs/SCREENING_BASIS_ANNEX.md](docs/SCREENING_BASIS_ANNEX.md) | The one-page annex a consultant can paste into a s. 16 submission | Built (G6) |
-| [docs/CODE_OF_PRACTICE.md](docs/CODE_OF_PRACTICE.md) | What a fit assertion is and is not | Partly — A4's remaining sections are open |
+| [docs/CODE_OF_PRACTICE.md](docs/CODE_OF_PRACTICE.md) | What a fit assertion is and is not, plus the operating rules | Built (G5/G16, 28 Nov 2026); adoption/co-signing remains C4 |
 | [docs/ADR.md](docs/ADR.md) | Architecture decisions. ADR-020: store mode is configuration, so the API contract must not move | Live |
 | [docs/PIPELINE.md](docs/PIPELINE.md) | How an area is prepared: sources → DEM → land cover → drainage → overlays → seal | Live |
 
@@ -103,9 +103,9 @@ land-cover and soil inputs estimated. Every output carries the screening label, 
    named firm are committed under `deliverables/` by Edwin's decision on that date, so the decks stay as context for
    the next submission. E3 was rewritten on 28 Nov 2026 to match: the rule is now a *location* rule — a fee-bearing
    figure belongs under `deliverables/`, not in a spec or a new document elsewhere. Submission decks stay reproducible
-   through `scripts/build_deeptech_deck.py`, and `scripts/deck_diff.py` still checks the 15-slide gate. The 28 Nov
-   audit (TODO E3) found the product fee schedule outside `deliverables/` only in the comments that record this
-   decision (`.gitignore`, `scripts/deck_diff.py`), which is expected.
+   through `scripts/build_deeptech_deck.py`, and `scripts/deck_diff.py` still checks the 15-slide gate. The audit found
+   product/competitor fee figures outside `deliverables/` in comments, the deck builder and TODO DEC7. That is an open
+   location-rule gap, not an exception; closing G17 needs a deliberate disposition of those occurrences.
 5. **An import is a staged scheme, not a declaration.** Geometry plus *stated* effects. No hash, no signature, no "as
    at". Those are B3/B4; borrowing them is the overclaim F5 warns about.
 6. **`contracts/openapi.json` is generated.** Regenerate with the pinned pydantic; never hand-edit it.

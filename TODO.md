@@ -363,12 +363,11 @@ Two months of engineering that is invisible in a demo and decisive in a pilot.
       fee-bearing figure, a competitor price or a partner name belongs under `deliverables/`, not in a spec, a deck builder's
       prose, or a new document elsewhere. The decks stay reproducible through `scripts/build_deeptech_deck.py`, and
       `scripts/deck_diff.py` still checks the 15-slide gate.
-      *Audit (28 Nov 2026):* `git grep` for currency/fee figures outside `deliverables/` finds the **product** fee schedule
-      (HK$30k / HK$80–150k / HK$500k licence, competitor HK$3.8–20M per study, US$185/month) only in two *comments* that record
-      the decision — `.gitignore` and `scripts/deck_diff.py` — not in any product surface. `scripts/build_deeptech_deck.py`
-      carries the deck's funding figures as its reproducibility source, which the decision intends. Programme-grant figures
-      (HK$100k CCMF, HK$1.0M PSTS-SPC, HK$1.29M Incubation) in `TODO.md` / `STATUS.md` / `PLAN.md` are public funding-programme
-      facts, not Sandbox's fee schedule. Nothing was moved; the finding is recorded rather than cleaned up silently.
+      *Audit (28 Nov 2026; corrected 1 Dec 2026):* `git grep` found product/competitor fee figures outside
+      `deliverables/` in `.gitignore` and `scripts/deck_diff.py` comments, in reproducibility substitutions in
+      `scripts/build_deeptech_deck.py`, and in TODO DEC7 (a named competitor and an expert-evaluation price). Programme
+      grants in `TODO.md` / `STATUS.md` / `PLAN.md` are public funding-programme facts; hosting figures are operational
+      costs. Nothing was moved; this is an open location-rule gap, not a clean audit.
 - [ ] **E4** STATUS.md of §3 updated whenever a capability moves from "not built" to "built", with the evidence.
       *Moved 14 Nov 2026:* §3 rows 5, 8 and 10 now say "not built" but name what does exist — the consent seam, the
       attribution definition, the joint-review flag.
@@ -511,7 +510,7 @@ above). They are **self-declared gaps**, not new scope: each one names a control
 for it to be enforced or finished. The rule for §G still holds — every item stays inside the broad-brush fit read and never
 upgrades it to a determination.
 
-- [ ] **G10 `[P1]` Close G7, then add a freshness gate so "as at" is monitored, not just stated.** Finishing G7 gives every
+- [x] **G10 `[P1]` Close G7, then add a freshness gate so "as at" is monitored, not just stated.** Finishing G7 gives every
       threshold a primary-source citation and an effective date; this adds the control that keeps them current.
       *Done when:* a CI check fails or warns when `readOn` in `hk_screening_thresholds.json` ages past a stated window, or when a
       cited source's effective date is superseded upstream; the warning names the stale entry.
@@ -527,7 +526,7 @@ upgrades it to a determination.
       failing and naming the file, the window edge, the future-date warning, and the named citation gaps. No threshold
       figure moved, so no on-screen number changed.
 
-- [ ] **G11 `[P1]` Surface post-screen date boundaries against the user's decision date.** The amended EIAO TM (30 Jun 2023), the
+- [x] **G11 `[P1]` Surface post-screen date boundaries against the user's decision date.** The amended EIAO TM (30 Jun 2023), the
       closed transitional route (30 Jun 2025) and the AQOs (11 Apr 2025 + 36-month VEP) are carried as `asAt` strings.
       *Done when:* a fit read or annex states, for the submission date supplied, which post-screen instrument is nearest a
       boundary that affects the read (e.g. a VEP transition window closing), rather than only listing the dates.
@@ -535,7 +534,8 @@ upgrades it to a determination.
       dates is compliance hygiene; flagging the one that is about to bite is assistance. Neither asserts a determination.
       **Met (28 Nov 2026).** `DeclarationIntake.submission_date` (wire `submissionDate`) is an optional ISO date, absent by
       default and never guessed. `_post_screen_boundaries(as_at, submission_date)` is pure and returns `None` with no date, so
-      `postScreenBoundaries` is omitted from the fit (`exclude_if` on `None`) and the default response and annex are unchanged.
+      `postScreenBoundaries` is omitted from the fit (`exclude_if` on `None`), so G11 alone adds no field to the default
+      response and no boundary block to the annex.
       With a date, `_POST_SCREEN_LOOKAHEAD_DAYS = 180` selects the post-screen instruments near it — TM effective, transitional
       close, AQO effective, and the AQO + 36-month variation-of-EP close — each advisory with `advisoryOnly` and
       `notADeadlineDetermination` true, plus a standing assumption that this is date arithmetic on stated inputs, not a legal
@@ -563,7 +563,7 @@ upgrades it to a determination.
       (8 tests) covers cannot-verify, agree-is-not-a-pass, disagree-reports-both, and the no-layer `furtherInformation`
       behaviour. The remaining work — a real sourced layer plus site coordinates — is open and not claimed.
 
-- [ ] **G13 `[P2]` An explicit, clearly-labelled evidence pack — auditability without borrowing declaration semantics.** Intake returns a
+- [x] **G13 `[P2]` An explicit, clearly-labelled evidence pack — auditability without borrowing declaration semantics.** Intake returns a
       fit read and stores nothing (`AGENTS.md` §2). Rule 5 deliberately forbids a hash, signature or "as at" on a staged scheme.
       *Done when:* a fit read can be exported with its inputs, tool version, `asAt` dates, the thresholds-file hash and the rendered
       annex in one artefact, labelled as an evidence pack and **not** as a declaration under B3/B4.
@@ -580,7 +580,7 @@ upgrades it to a determination.
       `tests/test_evidence_pack.py` (6 tests) covers default-off, label+caveat always present, hash round-trip, intake/tool/as-at
       echo, no permit/decision/determination assertion, and no persistence. Contract regenerated (additive `EvidencePack`).
 
-- [ ] **G14 `[P2]` Structured export of the screening-basis annex.** The annex is a plain string today; `SCREENING_BASIS_ANNEX.md`
+- [x] **G14 `[P2]` Structured export of the screening-basis annex.** The annex is a plain string today; `SCREENING_BASIS_ANNEX.md`
       already stakes its value on "the figures are not retyped".
       *Done when:* the annex can be exported as Markdown and DOCX (and stays byte-identical in its figures to the API string), with
       no figure ever hand-entered by the consultant.
@@ -594,7 +594,7 @@ upgrades it to a determination.
       closing caveat, the read-only behaviour, an unsupported format (422), and the missing-label refusal. Contract regenerated
       with the new export route.
 
-- [ ] **G15 `[P1]` Show declared vs. computed, line by line, in the annex.** Rule 8 requires every figure traceable to a stated input,
+- [x] **G15 `[P1]` Show declared vs. computed, line by line, in the annex.** Rule 8 requires every figure traceable to a stated input,
       and the parameter card already does this for runs; the annex does not yet separate them.
       *Done when:* the annex distinguishes each figure the party **declared** from each figure the tool **derived**, so a reviewing
       officer can follow the chain without opening the parameter card.
@@ -607,10 +607,11 @@ upgrades it to a determination.
       post-screen day offsets from the stated submissionDate). A `GovernmentFit` model validator makes a split that disagrees
       with a gate figure fail, so the annex and the fit cannot disagree. `tests/test_declared_derived_annex.py` (7 tests) covers
       the block's presence and position, section order, derived area == `schedule3.siteAreaHa`, the reference-file threshold,
-      declared-input listing, and the tamper-fails check. The block is additive; the default response gains only the
-      `declaredVsDerived` field, which is the intended G15 change.
+      declared-input listing, and the tamper-fails check. The block is additive. G15 itself adds only the
+      `declaredVsDerived` field and its annex block to the default response; the separately committed G12 change also
+      appends cannot-verify entries when geographic facts are declared.
 
-- [ ] **G16 `[P2]` Operational Code of Practice — inputs, size bands, disclosure, dispute path.** `docs/CODE_OF_PRACTICE.md` currently
+- [x] **G16 `[P2]` Operational Code of Practice — inputs, size bands, disclosure, dispute path.** `docs/CODE_OF_PRACTICE.md` currently
       covers only the liability section (what a fit assertion is and is not); TODO A4's remaining sections are open.
       *Done when:* the Code states the accepted inputs, the size bands the read is valid within, the disclosure rules for sharing a
       fit read, and a dispute path; A4 closes.
@@ -629,13 +630,15 @@ upgrades it to a determination.
       *Why:* this is repo/disclosure hygiene, not government regulation, but it is an open doc conflict the project itself records —
       two rules currently disagree, and a reader cannot tell which wins. `AGENTS.md` ranks `STATUS.md` over the decks, so the fix is
       a documented, dated decision, not a silent one.
-      **Resolved (28 Nov 2026).** E3 is rewritten as a dated, explicit edit: a *location* rule (fee figures, competitor prices and
-      partner names live under `deliverables/` only), matching AGENTS.md §3 rule 4 and the 27 Nov 2026 decision. AGENTS.md rule 4
-      no longer says "E3 still says the opposite" — the two now agree. The resolution is recorded in STATUS §5. Decks stay
-      reproducible via `scripts/build_deeptech_deck.py`; `scripts/deck_diff.py` still checks the 15-slide gate. The `git grep`
-      audit found the product fee schedule outside `deliverables/` only in the two comments that record the decision
-      (`.gitignore`, `scripts/deck_diff.py`); programme-grant figures elsewhere are public funding facts, not the Sandbox fee
-      schedule. Nothing was moved. F5/F9 still hold. No code changed.
+      **Partially resolved (28 Nov 2026; audit qualification recorded 1 Dec 2026).** The rule conflict is resolved:
+      E3 is a dated *location* rule (fee figures, competitor prices and partner names live under `deliverables/` only),
+      matching AGENTS.md §3 rule 4 and the 27 Nov 2026 decision, and STATUS §5 records it. Decks stay reproducible via
+      `scripts/build_deeptech_deck.py`; `scripts/deck_diff.py` still checks the 15-slide gate. **The location rule is not
+      yet clean:** the grep found product/competitor fee figures in `.gitignore` and `scripts/deck_diff.py` comments and
+      in the reproducibility substitutions in `scripts/build_deeptech_deck.py`; TODO DEC7 also contains a named
+      competitor and an expert-evaluation price. Other currency figures in TODO/STATUS/PLAN are programme grants or
+      hosting costs, not the Sandbox fee schedule. Per the audit-only scope, nothing was moved. Closing G17 requires an
+      explicit decision on those fee-bearing source/comment locations, not a silent cleanup. F5/F9 still hold.
 
 ---
 
