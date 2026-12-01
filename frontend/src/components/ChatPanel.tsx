@@ -1198,12 +1198,13 @@ export default function ChatPanel() {
    * `source` says which path brought us here, used only for the chat log line.
    */
   const openProposalGate = useCallback(
-    async (instruction: string, source: 'regex' | 'intent') => {
+    async (instruction: string, source: 'regex' | 'intent', reference?: string | null) => {
       if (!sceneId) return
       try {
         const r: AiPlanResult = await createAiPlan(sceneId, instruction, {
           apply: false,
           allowedTypes: allowedTypes.length > 0 ? allowedTypes : undefined,
+          reference: reference ?? undefined,
         })
         const proposals = r.proposals ?? []
         const rejected = r.rejected ?? []
@@ -1297,8 +1298,9 @@ export default function ChatPanel() {
           // "No project is active…" in the thread next to the ai-plan gate, so
           // the two are separated -- the intervention path skips the card and
           // opens the gate directly.
-          if (event.answer.intent === 'intervention' && event.answer.intent_hint) {
-            void openProposalGate(event.answer.intent_hint, 'intent')
+          if (event.answer.intent === 'intervention' && event.answer.intent_hint
+              && !event.answer.reference_unresolved) {
+            void openProposalGate(event.answer.intent_hint, 'intent', event.answer.intent_reference)
             break
           }
           setLastAnswerFrom(event.answer.source === 'template' ? 'fallback' : 'model')

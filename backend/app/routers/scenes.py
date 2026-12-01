@@ -277,6 +277,7 @@ def create_ai_plan(scene_id: str, payload: AIPlanRequest) -> AIPlanResponse:
             allowed_types=payload.allowed_types,
             answered=payload.answered_questions,
             plan_ids=payload.plan_ids,
+            reference=payload.reference,
         )
     except PlanGenerationError as exc:
         # 422 rather than 500: the request was well-formed, the machine simply

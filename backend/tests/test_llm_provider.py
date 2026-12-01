@@ -118,7 +118,8 @@ def _patched(**values):
 
 
 NO_PROVIDER = dict(anthropic_api_key="", llm_base_url="", llm_model="", llm_api_key="",
-                   llm_fallback_models="", llm_json_mode="auto")
+                   llm_fallback_models="", llm_json_mode="auto",
+                   llm_retrieval_enabled=False)
 OPENAI = dict(NO_PROVIDER, llm_base_url="https://llm.example/v1", llm_model="m-primary",
               llm_api_key="k-test")
 ANTHROPIC = dict(NO_PROVIDER, anthropic_api_key="sk-test", anthropic_model="claude-test")

@@ -252,6 +252,17 @@ def test_the_fixture_matches_the_backend_vocabulary() -> None:
         "contracts/intent_vocabulary.json is stale: kinds"
     assert data["regions"] == intent_mod.REGION_WORDS, \
         "contracts/intent_vocabulary.json is stale: regions"
+    # v2 (steps 1/3): the named-geometry reference vocabulary lives in
+    # app/agent/retriever.py and is re-exported through this module, so the same
+    # one-file pin covers it. A reference names data the area holds -- never a
+    # coordinate -- and widening it here without widening the guard is the drift
+    # this test was written to stop (DESIGN R2, one cause).
+    assert data["spatialRelations"] == list(intent_mod.SPATIAL_RELATIONS), \
+        "contracts/intent_vocabulary.json is stale: spatialRelations"
+    assert data["relationWords"] == intent_mod.RELATION_WORDS, \
+        "contracts/intent_vocabulary.json is stale: relationWords"
+    assert data["anchorNamespaces"] == list(intent_mod.ANCHOR_NAMESPACES), \
+        "contracts/intent_vocabulary.json is stale: anchorNamespaces"
 
 
 # --------------------------------------------------------------------------- #

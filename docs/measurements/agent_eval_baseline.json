@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "mode": "baseline",
+  "provider": "unavailable",
+  "corpus": "backend/tests/corpus/agent_eval.json",
+  "corpusSha256": "ebe4b588b09663559385b2306af81d795aa894cdc0b255bf21351780cb6d0d77",
+  "cases": 66,
+  "passedCases": 66,
+  "passRate": 1.0,
+  "assertions": 132,
+  "failures": [],
+  "byCategory": {
+    "ambiguous": {
+      "cases": 6,
+      "passed": 6,
+      "passRate": 1.0
+    },
+    "intervention": {
+      "cases": 20,
+      "passed": 20,
+      "passRate": 1.0
+    },
+    "massing": {
+      "cases": 8,
+      "passed": 8,
+      "passRate": 1.0
+    },
+    "named_geometry": {
+      "cases": 4,
+      "passed": 4,
+      "passRate": 1.0
+    },
+    "question": {
+      "cases": 12,
+      "passed": 12,
+      "passRate": 1.0
+    },
+    "regulatory": {
+      "cases": 16,
+      "passed": 16,
+      "passRate": 1.0
+    }
+  },
+  "routes": {
+    "intervention": 24,
+    "question": 33,
+    "ambiguous": 9
+  },
+  "ambiguousRate": 0.136364,
+  "suite": {
+    "tests": 9,
+    "passed": 9,
+    "failed": 0
+  }
+}

@@ -20,6 +20,8 @@ import { useEffect, useState } from 'react'
 
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import Card from '@mui/material/Card'
 import CardActions from '@mui/material/CardActions'
 import CardContent from '@mui/material/CardContent'
@@ -35,6 +37,7 @@ interface LLMConfig {
   baseUrl: string
   model: string
   jsonMode: string
+  retrievalEnabled: boolean
   allowNoKey: boolean
 }
 
@@ -67,6 +70,7 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
   const [apiKey, setApiKey] = useState('')
   const [anthropicApiKey, setAnthropicApiKey] = useState('')
   const [anthropicModel, setAnthropicModel] = useState('')
+  const [retrievalEnabled, setRetrievalEnabled] = useState(false)
 
   const refresh = async () => {
     try {
@@ -75,6 +79,7 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
       setBaseUrl(data.baseUrl)
       setModel(data.model)
       setAnthropicModel(data.anthropicModel)
+      setRetrievalEnabled(data.retrievalEnabled)
       // Never populate key fields from the server -- they are write-only.
       setApiKey('')
       setAnthropicApiKey('')

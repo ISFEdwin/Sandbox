@@ -35,6 +35,7 @@ class LLMConfigRead(WireModel):
     base_url: str = ""
     model: str = ""
     json_mode: str = "auto"
+    retrieval_enabled: bool = False
     allow_no_key: bool = True
 
 
@@ -49,6 +50,7 @@ class LLMConfigUpdate(WireModel):
     api_key: str | None = Field(default=None, description="OpenAI-compatible key (write-only)")
     model: str | None = None
     json_mode: str | None = None
+    retrieval_enabled: bool | None = None
     allow_no_key: bool | None = None
 
 
@@ -73,6 +75,7 @@ def get_llm_config() -> LLMConfigRead:
         base_url=settings.llm_base_url,
         model=settings.llm_model,
         json_mode=settings.llm_json_mode,
+        retrieval_enabled=settings.llm_retrieval_enabled,
         allow_no_key=settings.llm_allow_no_key,
     )
 
@@ -94,6 +97,7 @@ def update_llm_config(payload: LLMConfigUpdate) -> LLMConfigRead:
         "api_key": "llm_api_key",
         "model": "llm_model",
         "json_mode": "llm_json_mode",
+        "retrieval_enabled": "llm_retrieval_enabled",
         "allow_no_key": "llm_allow_no_key",
     }
     data = payload.model_dump(exclude_none=True)

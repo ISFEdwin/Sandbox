@@ -33,6 +33,15 @@ export interface IntentVocabulary {
   kinds: Record<string, string>
   /** Region code -> the words that read inside a hint. */
   regions: Record<string, string>
+  /**
+   * Named-geometry reference vocabulary (step 1/3), owned by
+   * `backend/app/agent/retriever.py`. A reference names a relation over data the
+   * area already holds -- never a coordinate -- so the fast path only needs the
+   * shape to stay in sync, not the resolution logic.
+   */
+  spatialRelations: string[]
+  relationWords: Record<string, string>
+  anchorNamespaces: string[]
 }
 
 /**
@@ -40,7 +49,7 @@ export interface IntentVocabulary {
  * `intentVocabulary.test.ts` fails if the two ever differ.
  */
 export const INTENT_VOCABULARY: IntentVocabulary = {
-  version: 1,
+  version: 2,
   interventionVerbs: [
     'add',
     'place',
@@ -75,6 +84,9 @@ export const INTENT_VOCABULARY: IntentVocabulary = {
     drainage: 'drainage',
     channel: 'drainage',
     swale: 'drainage',
+    // v2: the longer "bioswale" alias outranks the shorter "swale"; both map to
+    // drainage, and the client copy must equal the backend list exactly.
+    bioswale: 'drainage',
     road: 'road',
     street: 'road',
     railing: 'road',
@@ -118,6 +130,26 @@ export const INTENT_VOCABULARY: IntentVocabulary = {
     'south-west': 'the south-west',
     all: 'the whole area',
   },
+  // v2: the reference vocabulary, mirrored from backend/app/agent/retriever.py.
+  // A reference names data the area holds -- never a coordinate. `near` is the
+  // default relation when a held anchor is named without a relation word.
+  spatialRelations: ['inside', 'near', 'north_of', 'between'],
+  relationWords: {
+    between: 'between',
+    'north of': 'north_of',
+    'northern side of': 'north_of',
+    'upstream of': 'north_of',
+    inside: 'inside',
+    within: 'inside',
+    footprint: 'inside',
+    near: 'near',
+    nearby: 'near',
+    beside: 'near',
+    adjacent: 'near',
+    'close to': 'near',
+    along: 'near',
+  },
+  anchorNamespaces: ['project', 'channel'],
 }
 
 /** Escape the regex metacharacters a phrase could contain. */

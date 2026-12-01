@@ -130,6 +130,12 @@ class AIPlanRequest(WireModel):
     # omitting it means "no projects toggled", which is what the client that
     # does not send it means.
     plan_ids: list[str] = Field(default_factory=list)
+    # Named-geometry reference resolved by the deterministic retriever, e.g.
+    # "near:project:park" or "between:project:park+channel:0". Additive and
+    # defaulted: old clients omit it. The server re-resolves it against committed
+    # data before it can constrain placement; a client cannot use it to introduce
+    # a coordinate. Ignored when llm_retrieval_enabled is off.
+    reference: str | None = Field(default=None, max_length=200)
     model_config = {
         "alias_generator": __import__(
             "pydantic.alias_generators", fromlist=["to_camel"]

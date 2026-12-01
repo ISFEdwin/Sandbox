@@ -113,6 +113,7 @@ EN_ALIASES: dict[str, str] = {
     "drainage": "drainage",
     "channel": "drainage",
     "swale": "drainage",
+    "bioswale": "drainage",
     "road": "road",
     "street": "road",
     "railing": "road",
@@ -168,6 +169,10 @@ class Grounding:
     # The loaded Overlay, kept so placement can re-read the paved mask without
     # loading it a second time. Not part of the prompt: it is numpy, not data.
     overlay: Any = field(default=None, repr=False, compare=False)
+    # Optional named-geometry scope. The pools stay in their original order and
+    # keep their original ids; providers apply this reference through
+    # `sites_in_scope`, never by renumbering a narrowed pool.
+    reference: str | None = None
 
     def any_available(self) -> bool:
         return bool(self.reservoir_sites or self.green_sites or self.paving_sites)
@@ -975,6 +980,39 @@ def _point_in_region(lon: float, lat: float,
     south = lat_min + height * fr[1]
     north = lat_min + height * fr[3]
     return west <= lon <= east and south <= lat <= north
+
+
+def sites_in_scope(
+    pool: list[dict[str, Any]],
+    instruction: str,
+    grounding: "Grounding",
+) -> list[tuple[int, dict[str, Any]]]:
+    """The engine's candidate sites, narrowed by any resolved named geometry.
+
+    Reference scope takes precedence over the coarse compass region: the user
+    named a real footprint, not merely "the east". The pairs keep their original
+    pool indices so `site_id` still resolves to the same polygon.
+    """
+    if getattr(grounding, "reference", None):
+        from app.agent.retriever import filter_sites
+        return filter_sites(grounding.reference, pool)
+    return sites_in_region(pool, _match_region(instruction) or "all", grounding.bounds)
+
+
+def empty_reference_message(reference: str | None, instruction: str) -> str | None:
+    del instruction  # The reference names the missing data; no sentence paraphrase.
+    if not reference:
+        return None
+    from app.agent.retriever import SPATIAL_RELATIONS, resolve_geometry
+    relation, _, rest = str(reference).partition(":")
+    if relation not in SPATIAL_RELATIONS:
+        return "The named-geometry reference has an unknown relation. Nothing was placed."
+    anchors = rest.split("+") if rest else []
+    if not anchors or any(resolve_geometry(a) is None for a in anchors):
+        return ("The named-geometry reference names an anchor this area does not "
+                "hold. Nothing was substituted for it.")
+    return (f"Nothing was placed for {reference}: no candidate site already derived "
+            "by the engine satisfies that named geometry. Nothing was invented.")
 
 
 def empty_region_message(
@@ -1858,16 +1896,21 @@ class HeuristicProvider:
             # `eligible` is a view over the *full* pool, so each site keeps its
             # original index and its `site_id` still resolves to the right
             # geometry. Filter, never rank: an empty region yields nothing.
-            eligible = sites_in_region(pool, region, grounding.bounds)
+            # When a named geometry reference is on the grounding, it narrows the
+            # pool instead of the coarse region (see sites_in_scope).
+            eligible = sites_in_scope(pool, instruction, grounding)
             # No count stated -> offer every eligible candidate in the region
             # (bounded by the pool's own ceiling). A stated count still caps:
             # a number is a user instruction and is never inflated.
             selected = eligible if count is None else eligible[:count]
             for _index, site in selected:
-                out.append(_feature(
-                    kind, site, instruction, self.name,
-                    _heuristic_rationale(kind, region, site),
-                ))
+                if grounding.reference:
+                    rationale = (
+                        f"candidate {kind} site satisfying the named reference "
+                        f"{grounding.reference}, by {site['evidence']}")
+                else:
+                    rationale = _heuristic_rationale(kind, region, site)
+                out.append(_feature(kind, site, instruction, self.name, rationale))
         return out
 
 
@@ -2137,7 +2180,16 @@ def build_prompt(instruction: str, grounding: Grounding) -> tuple[str, list[dict
     catalogue = []
     if wants_catalogue:
         for kind, pool in POOL_FOR_KIND.items():
-            for i, site in enumerate(getattr(grounding, pool, [])):
+            sites = getattr(grounding, pool, [])
+            if getattr(grounding, "reference", None):
+                # Only sites satisfying the resolved reference are offered. The
+                # model sees no other ids, so it cannot pick outside the scope;
+                # _materialise applies the same check for anything it invents.
+                from app.agent.retriever import filter_sites
+                offered = filter_sites(grounding.reference, sites)
+            else:
+                offered = list(enumerate(sites))
+            for i, site in offered:
                 catalogue.append({
                     "site_id": f"{kind}#{i}",
                     "intervention_type": kind,
@@ -2232,10 +2284,18 @@ class LLMProvider:
             if not index.isdigit() or int(index) >= len(sites):
                 # An id we did not offer. Dropped rather than guessed at.
                 continue
+            site = sites[int(index)]
+            if getattr(grounding, "reference", None):
+                # A model may only select a site that satisfies the resolved
+                # reference. The catalogue offered nothing else; this is the
+                # backstop for a hallucinated id or a stale client payload.
+                from app.agent.retriever import satisfies_reference
+                if not satisfies_reference(grounding.reference, site):
+                    continue
             # Trust the id's pool over the model's own type field, so a feature
             # cannot claim to be a reservoir while sitting on a park.
             out.append(_feature(
-                pool_name, sites[int(index)], instruction, self.name,
+                pool_name, site, instruction, self.name,
                 rationale or f"selected {site_id}",
             ))
             _ = kind
@@ -2374,8 +2434,13 @@ class OpenAICompatProvider:
             sites = getattr(grounding, pool, []) if pool else []
             if not index.isdigit() or int(index) >= len(sites):
                 continue
+            site = sites[int(index)]
+            if getattr(grounding, "reference", None):
+                from app.agent.retriever import satisfies_reference
+                if not satisfies_reference(grounding.reference, site):
+                    continue
             out.append(_feature(
-                pool_name, sites[int(index)], instruction, self.name,
+                pool_name, site, instruction, self.name,
                 str(sel.get("rationale", "")) or f"selected {site_id}",
             ))
         for edit in edits:
@@ -2710,6 +2775,7 @@ def generate_proposals(
     allowed_types: list[str] | None = None,
     answered: Any = None,
     plan_ids: Any = None,
+    reference: str | None = None,
 ) -> dict[str, Any]:
     """Produce feature proposals **without persisting** them (plan v2 §5).
 
@@ -2760,6 +2826,19 @@ def generate_proposals(
     # candidate under prior work is never offered. The gate's own guard stays as
     # the backstop; this is prevention, not replacement.
     grounding = load_grounding(_claimed_for_pools(scene_id, plan_ids))
+    if reference and getattr(settings, "llm_retrieval_enabled", False):
+        from app.agent.retriever import SPATIAL_RELATIONS, resolve_geometry
+        relation, _, rest = str(reference).partition(":")
+        anchors = rest.split("+") if rest else []
+        if relation not in SPATIAL_RELATIONS or not anchors or any(
+                resolve_geometry(a) is None for a in anchors):
+            raise PlanGenerationError(
+                "The named-geometry reference does not resolve to geometry this "
+                "area holds. Nothing was substituted for it.")
+        grounding.reference = reference
+        grounding.notes.append(
+            f"named-geometry scope: {reference}; only engine-derived sites "
+            "satisfying it were offered")
     if not grounding.any_available():
         # Two different reasons land here, and they need different sentences.
         # The pool filter can have emptied every pool because prior work claims
@@ -2896,6 +2975,7 @@ def generate_proposals(
         # the ground is taken, and the fix is to move or remove something, not
         # to pick a different kind.
         claimed_message = _claimed_empty_message(grounding, effective_instruction)
+        reference_message = empty_reference_message(grounding.reference, effective_instruction)
         return {
             "features": [],
             "rejected": rejected,
@@ -2907,7 +2987,7 @@ def generate_proposals(
                 "green": len(grounding.green_sites),
                 "paving": len(grounding.paving_sites),
             },
-            "message": region_message or claimed_message or (
+            "message": reference_message or region_message or claimed_message or (
                 "Nothing could be placed: no candidate survived the "
                 "constraints, or no provider returned a usable answer for this "
                 "instruction. Nothing was invented."
