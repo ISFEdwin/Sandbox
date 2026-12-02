@@ -43,6 +43,7 @@ import { hk1980ToEcefMatrix } from './hk1980Transform'
 import { addInterventions, type InterventionLayerHandle } from './interventionLayer'
 import { addCorridor, type CorridorHandle } from './corridorLayer'
 import { addOpenfoamStreamlines, type OpenfoamCollection } from './openfoamLayer'
+import { addWindLod, windLevel, type WindLayerPicture } from './windLodLayer'
 import { addProposals, type ProposalLayerHandle } from './proposalLayer'
 import { useSandboxStore } from '@/state/sandboxStore'
 import { publishHeading } from './cameraHeading'
@@ -220,7 +221,27 @@ function fluentFloodSheet(image: HTMLImageElement): HTMLCanvasElement | HTMLImag
  * Records why an overlay is not on screen, so the panel can say "failed" rather
  * than leaving a switch that silently does nothing.
  */
-function setOverlayStatus(key: 'wetGrid' | 'heatmap' | 'wind', status: string): void {
+/**
+ * Every overlay the viewer drapes over the study area.
+ *
+ * `compareDiff` is here for the refs' keying, not for the `layers` toggles: the
+ * comparison chips are its switch, so it never appears in `LayerVisibility`.
+ */
+type OverlayKey = 'wetGrid' | 'heatmap' | 'solvedSkin' | 'wind' | 'compareDiff'
+
+/**
+ * Whether this overlay should be on, read at the moment it is about to be drawn.
+ *
+ * `compareDiff` has no entry in `LayerVisibility` on purpose: the comparison
+ * chips are its switch, and a second control for the same state is a second
+ * truth that can disagree with the first.
+ */
+function layerWanted(key: OverlayKey): boolean {
+  if (key === 'compareDiff') return true
+  return useSceneStore.getState().layers[key]
+}
+
+function setOverlayStatus(key: OverlayKey, status: string): void {
   // The wind diagnostic has no pill in `ViewButtons`; its state is the panel's,
   // not the layer-pill store's. Guarded rather than widening the store with a
   // third key nothing reads.
@@ -296,23 +317,30 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
   // the very surface it describes. A classification rectangle is drawn on whatever
   // geometry is there, so it follows buildings and terrain and does not care how the
   // tile meshes were cleaned or decimated.
-  const drapedRef = useRef<Record<'wetGrid' | 'heatmap' | 'wind', { id: string; url: string } | null>>({
+  const drapedRef = useRef<Record<OverlayKey, { id: string; url: string } | null>>({
     wetGrid: null,
     heatmap: null,
+    solvedSkin: null,
     wind: null,
+    compareDiff: null,
   })
-  const overlaysRef = useRef<Record<'wetGrid' | 'heatmap' | 'wind', { layer: ImageryLayer; url: string } | null>>({
+  const overlaysRef = useRef<Record<OverlayKey, { layer: ImageryLayer; url: string } | null>>({
     wetGrid: null,
     heatmap: null,
+    solvedSkin: null,
     wind: null,
+    compareDiff: null,
   })
   const boundaryRef = useRef<string | null>(null)
   const corridorRef = useRef<CorridorHandle | null>(null)
+  const windLodRef = useRef<ReturnType<typeof addWindLod> | null>(null)
+  const windLayers = useSceneStore((s) => s.runResult?.windLayers ?? null)
 
   const windCorridor = useSceneStore((s) => s.windCorridor)
   const windFrom = useSceneStore((s) => s.windFrom)
   const windSpeedScale = useSceneStore((s) => s.windSpeedScale)
   const windDiagnosticUrl = useSceneStore((s) => s.windDiagnosticUrl)
+  const compareDiffUrl = useSceneStore((s) => s.compareDiffUrl)
 
   const bbox = useSceneStore((s) => s.scene?.bbox ?? null)
   const terrainMeta = useSceneStore((s) => s.terrain)
@@ -454,8 +482,8 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
     return () => {
       viewer.camera.changed.removeEventListener(onCameraChanged)
       viewer.camera.moveEnd.removeEventListener(onCameraChanged)
-      overlaysRef.current = { wetGrid: null, heatmap: null, wind: null }
-      drapedRef.current = { wetGrid: null, heatmap: null, wind: null }
+      overlaysRef.current = { wetGrid: null, heatmap: null, solvedSkin: null, wind: null, compareDiff: null }
+      drapedRef.current = { wetGrid: null, heatmap: null, solvedSkin: null, wind: null, compareDiff: null }
       baseRef.current = null
       boundaryRef.current = null
       viewerRef.current = null
@@ -594,6 +622,12 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
 
     corridorRef.current?.dispose()
     corridorRef.current = null
+    // A run's own threads replace the stored channel. Both at once would
+    // draw two winds.
+    if (windLayers) {
+      viewer.scene.requestRender()
+      return
+    }
     if (!layers.wind) {
       viewer.scene.requestRender()
       return
@@ -647,12 +681,43 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
       corridorRef.current?.dispose()
       corridorRef.current = null
     }
-  }, [corridorKey, layers.wind, showMassing25d, windFrom])
+  }, [corridorKey, layers.wind, showMassing25d, windFrom, windLayers])
+
+  // Threads from the last Run. The camera height picks the density.
+  useEffect(() => {
+    const viewer = viewerRef.current
+    windLodRef.current?.dispose()
+    windLodRef.current = null
+    if (!isLive(viewer) || !layers.wind || !windLayers?.layers) return
+
+    const picture = windLayers as WindLayerPicture
+    const handle = addWindLod(viewer, picture, useSceneStore.getState().windSpeedScale)
+    windLodRef.current = handle
+    const apply = () => {
+      const live = viewerRef.current
+      if (!isLive(live)) return
+      const next = windLevel(live.camera.positionCartographic.height)
+      if (windLodRef.current?.level !== next) windLodRef.current?.show(next)
+    }
+    apply()
+    // setView from the zoom buttons moves the camera without a flight, and
+    // with requestRenderMode the camera event can land before this listener
+    // sees a frame. postRender runs on the frame the zoom asks for.
+    viewer.scene.postRender.addEventListener(apply)
+    viewer.camera.moveEnd.addEventListener(apply)
+    return () => {
+      viewer.scene.postRender.removeEventListener(apply)
+      viewer.camera.moveEnd.removeEventListener(apply)
+      windLodRef.current?.dispose()
+      windLodRef.current = null
+    }
+  }, [windLayers, layers.wind])
 
   // A preset or a table change only recolors. Rebuilding the threads here
   // drops them, and with requestRenderMode the replacement often never paints.
   useEffect(() => {
     corridorRef.current?.recolor?.(windSpeedScale)
+    windLodRef.current?.recolor?.(windSpeedScale)
   }, [windSpeedScale])
 
   // ---- the view mode -----------------------------------------------------
@@ -679,10 +744,16 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
     const rectangle = polygonToRectangle(terrainMeta.bbox)
     if (!rectangle) return
 
-    const wanted: Array<['wetGrid' | 'heatmap' | 'wind', string | null | undefined, number]> = [
+    const wanted: Array<[OverlayKey, string | null | undefined, number]> = [
       ['wetGrid', terrainMeta.wetGridUrl, 0.75],
       ['heatmap', terrainMeta.heatmapUrl, 0.6],
+      ['solvedSkin', terrainMeta.skinUrl, 0.85],
       ['wind', windDiagnosticUrl, 0.62],
+      // The comparison diff has no entry in `layers`: it is shown whenever the
+      // panel has set a URL and cleared when it sets null, because the chips
+      // that choose it are the switch. A toggle in `layers` would be a second
+      // control for the same state, and the two could disagree.
+      ['compareDiff', compareDiffUrl, 0.7],
     ]
 
     let cancelled = false
@@ -712,7 +783,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
       const applyDrape = async () => {
         for (const [key, url, alpha] of wanted) {
           if (cancelled) return
-          const want = layers[key] && Boolean(url)
+          const want = Boolean(url) && layerWanted(key)
           const current = drapedRef.current[key]
           if (!want) {
             if (current) {
@@ -736,11 +807,12 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
           if (!isLive(live)) return
           // The store is the truth, not the closure: the user may have switched
           // the layer off while the image was decoding.
-          if (!useSceneStore.getState().layers[key]) continue
+          if (!layerWanted(key)) continue
 
           const entity = live.entities.add({
             name: key === 'wetGrid' ? 'Precipitation flow'
               : key === 'heatmap' ? 'Heat map overlay'
+              : key === 'solvedSkin' ? 'Solved skin'
               : 'Wind shelter diagnostic',
             rectangle: {
               coordinates: rectangle,
@@ -785,7 +857,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
         overlaysRef.current[key] = null
         existing = null
       }
-      const shouldShow = layers[key] && Boolean(url)
+      const shouldShow = layerWanted(key) && Boolean(url)
       // Narrowed here, not inside the async callback: TypeScript does not carry
       // the `Boolean(url)` check into a closure that runs later.
       const urlFor = url as string
@@ -806,7 +878,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
           if (!layer || cancelled) return
           const live = viewerRef.current
           if (!isLive(live) || live !== viewer) return
-          if (!useSceneStore.getState().layers[key]) return
+          if (!layerWanted(key)) return
           live.imageryLayers.add(layer)
           overlaysRef.current[key] = { layer, url: urlFor }
           // requestRenderMode is on, so a layer whose texture finished loading
@@ -825,7 +897,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
     return () => {
       cancelled = true
     }
-  }, [layers, terrainMeta, windDiagnosticUrl])
+  }, [layers, terrainMeta, windDiagnosticUrl, compareDiffUrl])
 
   // ---- initial camera placement -----------------------------------------
   useEffect(() => {

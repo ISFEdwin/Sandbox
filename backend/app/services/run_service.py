@@ -399,6 +399,71 @@ def _massing_overrides(features: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _stated_height_m(feature: dict[str, Any]) -> float | None:
+    """A height the feature actually carries. A missing one stays missing."""
+    params = feature.get("params") or {}
+    style = feature.get("style") or {}
+    props = feature.get("properties") or {}
+    for source, keys in (
+        (params, ("heightM", "height_m")),
+        (style, ("extrusionHeight",)),
+        (props, ("height_m", "heightM")),
+    ):
+        for key in keys:
+            raw = source.get(key)
+            if raw is None:
+                continue
+            try:
+                height = float(raw)
+            except (TypeError, ValueError):
+                continue
+            if height > 0.0:
+                return height
+    return None
+
+
+def _skin_masses(scene_id: str, features: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """City polygons and placed blocks, each as its own ring and height.
+
+    A station block replaces the city footprints whose centroids it covers,
+    the same replacement the heat terms use. A placed block with no stated
+    height is left out: the legend's extrusion is a drawing height, not a mass.
+    """
+    from app.services.ai_plan import _point_in_ring
+    from app.services.design_metrics import outer_ring
+
+    masses: list[dict[str, Any]] = []
+    model = scene_service.buildings_path(scene_id)
+    if model and Path(model).exists():
+        city = json.loads(Path(model).read_text(encoding="utf-8")).get("features", [])
+        for feature in city:
+            ring = outer_ring(feature.get("geometry"))
+            props = feature.get("properties") or {}
+            try:
+                height = float(props.get("height_m") or 0.0)
+            except (TypeError, ValueError):
+                height = 0.0
+            if not ring or len(ring) < 3 or height <= 0.0:
+                continue
+            masses.append({
+                "ring": ring,
+                "heightM": height,
+                "lon": sum(float(p[0]) for p in ring) / len(ring),
+                "lat": sum(float(p[1]) for p in ring) / len(ring),
+            })
+    placed: list[dict[str, Any]] = []
+    for feature in features or []:
+        ring = outer_ring(feature.get("geometry"))
+        height = _stated_height_m(feature)
+        if not ring or len(ring) < 3 or height is None:
+            continue
+        kind = str(feature.get("intervention_type") or feature.get("interventionType") or "")
+        if kind == "station_massing":
+            masses = [m for m in masses if not _point_in_ring(m["lon"], m["lat"], ring)]
+        placed.append({"ring": ring, "heightM": height})
+    return [{"ring": m["ring"], "heightM": m["heightM"]} for m in masses] + placed
+
+
 # --------------------------------------------------------------------------- #
 # The temperature field
 # --------------------------------------------------------------------------- #
@@ -1034,6 +1099,18 @@ def run_scenario(scene_id: str, rainfall_mm: float, temperature_c: float,
 
     wet_url = settings.public_url(f"rasters/run/wetgrid_{run_id}.png")
     heat_url = settings.public_url(f"rasters/run/heatmap_{run_id}.png")
+    wind_threads = None
+    if wind and wind.get("direction"):
+        from app.services.wind_layers import picture_for_scene
+
+        bearing = _SHELTER_DIRECTION.get(str(wind.get("direction")), "NE")
+        try:
+            speed = float(wind.get("speedMps"))
+        except (TypeError, ValueError):
+            speed = 0.0
+        if speed <= 0.0:
+            speed = 2.0
+        wind_threads = picture_for_scene(scene_id, features, grids, bearing, speed)
     return {
         "runId": run_id,
         "sceneId": scene_id,
@@ -1073,6 +1150,167 @@ def run_scenario(scene_id: str, rainfall_mm: float, temperature_c: float,
         "explanationCard": explanation_card.model_dump(),
         "status": RUN_STATUS,
         "warning": RUN_WARNING + (TIDE_WARNING % tailwater_m if tide_active else ""),
+        "windLayers": wind_threads,
+    }
+
+
+# Eight-point shelter march. A 16-point compass bearing is folded onto it and
+# the fold is reported. The march itself is not redefined here.
+_SHELTER_DIRECTION = {
+    "N": "N", "NNE": "NE", "NE": "NE", "ENE": "E",
+    "E": "E", "ESE": "SE", "SE": "SE", "SSE": "S",
+    "S": "S", "SSW": "SW", "SW": "SW", "WSW": "W",
+    "W": "W", "WNW": "NW", "NW": "NW", "NNW": "N",
+}
+# One hour of rain can wet the surface without turning a 50 mm storm into a
+# permanent lake. Water and wetland cells start full. Both are stated.
+_SKIN_WET_CAPACITY_MM = 20.0
+_SKIN_SUNSHINE_DATE = "2024-07-07"
+_SKIN_RELATIVE_HUMIDITY = 70.0
+# Skin only. The scored heat and drainage grids stay at 5 m. Land cover is
+# still that 5 m class, repeated. Buildings, shade and shelter are solved here.
+_SKIN_FACTOR = 4
+
+
+class _SkinGrid:
+    """The same bounds as the analysis grid, split into smaller cells."""
+
+    def __init__(self, grids: Any, factor: int) -> None:
+        if factor < 1:
+            raise ValueError("skin factor must be at least 1")
+        self.bounds = grids.bounds
+        self.rows = int(grids.rows) * factor
+        self.cols = int(grids.cols) * factor
+        self.cell_area_m2 = float(grids.cell_area_m2) / (factor * factor)
+        self.cell_m = float(grids.cell_area_m2) ** 0.5 / factor
+
+    def cell_of(self, lon: float, lat: float) -> tuple[int, int]:
+        x0, y0, x1, y1 = self.bounds
+        col = int((lon - x0) / (x1 - x0) * self.cols)
+        row = int((y1 - lat) / (y1 - y0) * self.rows)
+        return (max(0, min(self.rows - 1, row)), max(0, min(self.cols - 1, col)))
+
+
+def solved_skin_overlay(
+    scene_id: str,
+    temperature_c: float,
+    rainfall_mm: float,
+    features: list[dict[str, Any]],
+    wind: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """One hour of the bulk skin balance, as its own picture.
+
+    The temperature slider is the Heat layer's surface anchor. This picture
+    reads it as air temperature by subtracting the published 12 °C offset.
+    The Landsat heatmap is not written.
+    """
+    from app.services.design_metrics import (
+        HEAT_SUMMER_DAY_OF_YEAR,
+        SITE_LAT_DEG,
+        SITE_LON_DEG,
+        rasterise_outline_height,
+        shade_from_outline,
+    )
+    from app.services.surface_balance import (
+        LAND_CLASS_NAMES,
+        SCREENING_STATUS,
+        load_assumptions,
+        local_wind_field,
+        skin_rgba,
+        solve_skin_hour,
+        stated_longwave_down,
+    )
+
+    scene_service.get_scene(scene_id)
+    grids = _grids()
+    trial, _, _, _applied, _skipped = apply_interventions(grids, features)
+    fine = _SkinGrid(grids, _SKIN_FACTOR)
+    # Nearest repeat of the 5 m class. A finer land-cover survey is not held,
+    # so the extra cells follow the building outline, the shadow and the wind.
+    trial = np.repeat(np.repeat(np.asarray(trial), _SKIN_FACTOR, axis=0), _SKIN_FACTOR, axis=1)
+    shape = trial.shape
+    height = rasterise_outline_height(_skin_masses(scene_id, features), fine)
+    shade = shade_from_outline(
+        height, fine, SITE_LAT_DEG, SITE_LON_DEG, HEAT_SUMMER_DAY_OF_YEAR, 14.0,
+    ).astype(np.float64)
+    roof = height > 0
+    trial[roof] = LAND_CLASS_NAMES.index("paved")
+
+    bearing = str((wind or {}).get("direction") or "NE")
+    shelter_bearing = _SHELTER_DIRECTION.get(bearing, "NE")
+    speed = (wind or {}).get("speedMps")
+    try:
+        inlet = float(speed) if speed is not None else 0.0
+    except (TypeError, ValueError):
+        inlet = 0.0
+    if inlet <= 0.0:
+        inlet = 2.0
+    minimum = min(0.3, inlet * 0.5)
+    local = local_wind_field(height, shelter_bearing, inlet, minimum)
+
+    air_c = float(temperature_c) - SURFACE_TO_AIR_OFFSET_C
+    elevation = np.asarray(grids.elevation_5m, dtype=np.float64)
+    finite = elevation[np.isfinite(elevation)]
+    elevation_m = float(np.median(finite)) if finite.size else 10.0
+    capacity = _SKIN_WET_CAPACITY_MM
+    store = np.zeros(shape, dtype=np.float64)
+    for name in ("water", "wetland"):
+        store[trial == LAND_CLASS_NAMES.index(name)] = capacity
+    longwave = stated_longwave_down(air_c)
+    scenario = {
+        "date": _SKIN_SUNSHINE_DATE,
+        "latitudeDeg": SITE_LAT_DEG,
+        "elevationM": elevation_m,
+        "airTemperatureC": air_c,
+        "relativeHumidityPct": _SKIN_RELATIVE_HUMIDITY,
+        "rainfallMm": max(0.0, float(rainfall_mm)),
+        "initialSkinC": air_c + 6.0,
+        "initialStoreMm": 0.0,
+        "wetCapacityMm": capacity,
+        "longwaveDownWm2": longwave,
+        "groundFluxWm2": 0.0,
+    }
+    solved = solve_skin_hour(
+        trial, scenario, shade=shade, wind_mps=local["windMps"],
+        assumptions=load_assumptions(), store_mm=store,
+    )
+    if solved["status"] != SCREENING_STATUS or solved["skinC"] is None:
+        return {
+            "status": "refused",
+            "skinUrl": None,
+            "furtherInformation": solved["furtherInformation"],
+            "warning": solved["warning"],
+        }
+
+    run_id = uuid.uuid4().hex[:8]
+    run_dir = settings.rasters_dir / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    skin_png = run_dir / f"skin_{run_id}.png"
+    Image.fromarray(skin_rgba(solved["skinC"]), mode="RGBA").save(skin_png)
+    skin_url = settings.public_url(f"rasters/run/skin_{run_id}.png")
+    _prune_run_dir(run_dir)
+    card = load_assumptions()
+    return {
+        "status": SCREENING_STATUS,
+        "warning": solved["warning"],
+        "skinUrl": f"{skin_url}?v={run_id}",
+        "meanSkinC": round(float(solved["meanSkinC"]), 2),
+        "minSkinC": round(float(np.min(solved["skinC"])), 2),
+        "maxSkinC": round(float(np.max(solved["skinC"])), 2),
+        "airTemperatureC": round(air_c, 2),
+        "sliderC": float(temperature_c),
+        "rainfallMm": scenario["rainfallMm"],
+        "inletMps": inlet,
+        "shelterBearing": shelter_bearing,
+        "cellsFloored": local["cellsFloored"],
+        "massing": "exact building outline",
+        "occupiedCells": int(roof.sum()),
+        "cellM": round(fine.cell_m, 2),
+        "rows": fine.rows,
+        "cols": fine.cols,
+        "assumption": card.get("note"),
+        "colourScaleC": [16, 48],
+        "furtherInformation": solved["furtherInformation"],
     }
 
 
@@ -1128,7 +1366,7 @@ def _prune_run_dir(run_dir: Path, keep: int = 20) -> None:
     directory small enough to ignore. Deletion is by mtime and best-effort: a
     failed unlink must never fail the run that already produced its overlay.
     """
-    for pattern in ("wetgrid_*.png", "heatmap_*.png",
+    for pattern in ("wetgrid_*.png", "heatmap_*.png", "skin_*.png",
                     "wetgrid_*.json", "heatmap_*.json"):
         files = sorted(run_dir.glob(pattern),
                        key=lambda p: p.stat().st_mtime, reverse=True)

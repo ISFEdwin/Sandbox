@@ -488,6 +488,40 @@ def building_mask_from_geojson(
     return mask
 
 
+def rasterise_outline_height(
+    masses: list[dict[str, Any]], grids: Any
+) -> np.ndarray:
+    """Height of the real outline. A cell is occupied only when its centre is inside the polygon.
+
+    ``masses`` is ``{"ring": [[lon, lat], ...], "heightM": h}``. This is the
+    silhouette the 2.5D boxes draw. :func:`rasterise_height` stays the
+    axis-aligned envelope the scored wind and shade metrics use.
+    """
+    height = np.zeros((grids.rows, grids.cols), dtype=np.float32)
+    x0, y0, x1, y1 = grids.bounds
+    for mass in masses:
+        ring = mass.get("ring") or []
+        try:
+            height_m = float(mass.get("heightM") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if height_m <= 0.0 or len(ring) < 3:
+            continue
+        xs = [float(p[0]) for p in ring]
+        ys = [float(p[1]) for p in ring]
+        r0, c0 = grids.cell_of(min(xs), max(ys))
+        r1, c1 = grids.cell_of(max(xs), min(ys))
+        ra, rb = min(r0, r1), max(r0, r1)
+        ca, cb = min(c0, c1), max(c0, c1)
+        for r in range(max(0, ra), min(grids.rows, rb + 1)):
+            lat = y1 - (r + 0.5) / grids.rows * (y1 - y0)
+            for c in range(max(0, ca), min(grids.cols, cb + 1)):
+                lon = x0 + (c + 0.5) / grids.cols * (x1 - x0)
+                if _point_in_polygon(lon, lat, ring) and height_m > height[r, c]:
+                    height[r, c] = height_m
+    return height
+
+
 def height_variation_cv(footprints: list[Footprint], index: int,
                         radius_m: float = 150.0) -> float:
     """Coefficient of variation of building heights around ``index``.
@@ -776,6 +810,48 @@ def shade_mask(footprints: list[Footprint], grids: Any, lat_deg: float,
                   & (i <= reach[m][:, None]))
             if ok.any():
                 shaded[rr[ok], cc[ok]] = True
+    return shaded
+
+
+def shade_from_outline(height: np.ndarray, grids: Any, lat_deg: float,
+                       lon_deg: float, day_of_year: int,
+                       hour_local: float) -> np.ndarray:
+    """Shadow of the occupied cells, not of their bounding boxes.
+
+    The sweep starts one step off each occupied cell, so a roof is not painted
+    as its own shadow. A caster shades a cell only when that cell is shorter.
+    """
+    alt, az = solar_position(lat_deg, lon_deg, day_of_year, hour_local)
+    rows_n, cols_n = int(height.shape[0]), int(height.shape[1])
+    shaded = np.zeros((rows_n, cols_n), dtype=bool)
+    if alt <= 0.5:
+        return shaded
+    cell = float(grids.cell_area_m2) ** 0.5
+    tan_alt = math.tan(math.radians(alt))
+    # One cell along the shadow per step. The scored ``shade_mask`` uses a
+    # different step, and that walk is left as it is.
+    drow = -math.cos(math.radians(az))
+    dcol = math.sin(math.radians(az))
+    rr, cc = np.nonzero(np.asarray(height) > 0)
+    if rr.size == 0:
+        return shaded
+    caster_h = np.asarray(height, dtype=np.float64)[rr, cc]
+    reach, max_steps, _ = _shadow_reach(caster_h, tan_alt, cell)
+    br = rr.astype(np.float64)
+    bc = cc.astype(np.float64)
+    ground = np.asarray(height, dtype=np.float64)
+    for step in range(1, max_steps + 1):
+        active = reach >= step
+        if not np.any(active):
+            continue
+        tr = np.rint(br[active] + drow * step).astype(np.int64)
+        tc = np.rint(bc[active] + dcol * step).astype(np.int64)
+        src_h = caster_h[active]
+        ok = (tr >= 0) & (tr < rows_n) & (tc >= 0) & (tc < cols_n)
+        tr, tc, src_h = tr[ok], tc[ok], src_h[ok]
+        shorter = ground[tr, tc] < src_h
+        if np.any(shorter):
+            shaded[tr[shorter], tc[shorter]] = True
     return shaded
 
 

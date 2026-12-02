@@ -1,0 +1,48 @@
+{
+  "artefact": "surface_balance_assumptions",
+  "status": "STATED_SCREENING_ASSUMPTION_NOT_A_HK_MEASUREMENT",
+  "note": "Round screening values so the local map can draw a solved skin. They are not Hong Kong measurements, they are not fitted to the Landsat mean, and they are not coefficients copied from TEB or SLUCM.",
+  "bulkTransfer": {
+    "cH": 0.008,
+    "source": "Stated screening assumption, 2 December 2026. Not a Hong Kong measurement. Not a TEB or SLUCM coefficient."
+  },
+  "skinHeatCapacityJm2k": 200000,
+  "skinHeatCapacitySource": "Stated thin-slab capacity, 2 December 2026. Not a Hong Kong measurement.",
+  "classes": {
+    "water": {
+      "albedo": 0.06,
+      "emissivity": 0.98,
+      "source": "Stated screening assumption, 2 December 2026. Not a Hong Kong measurement."
+    },
+    "wetland": {
+      "albedo": 0.1,
+      "emissivity": 0.97,
+      "source": "Stated screening assumption, 2 December 2026. Not a Hong Kong measurement."
+    },
+    "green": {
+      "albedo": 0.2,
+      "emissivity": 0.95,
+      "source": "Stated screening assumption, 2 December 2026. Not a Hong Kong measurement."
+    },
+    "bare": {
+      "albedo": 0.25,
+      "emissivity": 0.95,
+      "source": "Stated screening assumption, 2 December 2026. Not a Hong Kong measurement."
+    },
+    "paved": {
+      "albedo": 0.12,
+      "emissivity": 0.95,
+      "source": "Stated screening assumption, 2 December 2026. Not a Hong Kong measurement."
+    },
+    "floodable": {
+      "albedo": 0.2,
+      "emissivity": 0.95,
+      "source": "Stated screening assumption, 2 December 2026. Not a Hong Kong measurement."
+    },
+    "tank": {
+      "albedo": 0.12,
+      "emissivity": 0.95,
+      "source": "Stated screening assumption, 2 December 2026. Not a Hong Kong measurement."
+    }
+  }
+}

@@ -341,6 +341,18 @@ culverts produce a stated outfall capacity and a named limiting `FEAT_NUM`; the
 134 mm/h proxy survives as the fallback; the response states the asset-derived
 share.
 
+**Started, not accepted (2 Dec 2026).** `app/pipeline/sources/featureserver.py`
+pages a FeatureServer query and refuses a short page.
+`app/pipeline/sources/dsd.py` reads stormwater-pipe attributes, and
+`app/pipeline/hydraulics.py` computes one conduit's full-flow Manning discharge
+only when a roughness is supplied. Neither is called by
+`hourly_storm_simulation`, so the scored drainage figure is unchanged. A live
+`returnCountOnly` for the committed wet-grid bounds on that date was 412
+stormwater pipes. That count does not replace the 414 acceptance figure above:
+the manhole and box-culvert counts in this paragraph were not re-measured, and
+no outfall capacity has been published. The source notes are in
+[PHYSICS_BASES.md](PHYSICS_BASES.md).
+
 ### Increment C — a second area end to end
 
 Draw or search → prepare → scene. Proves generality; the preview and capability

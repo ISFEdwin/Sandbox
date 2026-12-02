@@ -595,3 +595,42 @@ touched, so no §5 figure note is required for these items.
 sourced designation layer plus site coordinates on the intake, neither of which exists. G17's rule conflict is
 resolved, but its fee-location audit is not clean: the occurrences outside `deliverables/` are named in TODO E3 and
 remain for explicit disposition. Neither residual gap is claimed as complete.
+
+---
+
+## 16. Update — 2 Dec 2026: physics bases started, scored drainage unchanged
+
+The DeepTech deck's first R&D block is a refinement of the physics engine, then phasing. Phasing is still the
+unbuilt row in §3. The rainfall, surface-temperature and drainage engines on the scoring path are unchanged:
+the design storm and the 134 mm/h rural standard stay as published, and the surface field stays the Landsat
+anomaly plus the labelled wind-shelter allowance.
+
+What landed is the preparation for a later drainage reading, not that reading. A DSD stormwater-pipe query
+pages until the count matches, keeps attributes and drops geometry, and a Manning full-flow check refuses to
+invent a roughness the layer does not carry. The Observatory hourly-rainfall feed is parsed as millimetres in
+the past hour; the since-midnight report is still not turned into an intensity. Government endpoints, the
+open-source tools that stay off the runtime path, and the measured pipe count are in
+[docs/PHYSICS_BASES.md](docs/PHYSICS_BASES.md). No on-screen figure moved, so §5 needs no number note.
+
+## 17. Update — 2 Dec 2026: solved skin is a separate map layer
+
+The build plan is [docs/SURFACE_BALANCE.md](docs/SURFACE_BALANCE.md). What runs is a bulk skin step,
+`C_s dT_s/dt = R_net − QH − QE − QG`, in `backend/app/services/surface_balance.py`, with FAO-56 clear-sky
+shortwave scaled by the three cached King's Park sunshine days. Wind is the committed Planning Department
+inlet times the existing shelter fraction. Rain changes a wetness store. Albedo, emissivity, and the bulk
+transfer coefficient are stated screening assumptions in `surface_assumptions.json`, labelled as not Hong
+Kong measurements and not copied from TEB or SLUCM. A card with an empty source line still refuses.
+Checks in `tests/test_surface_balance.py` cover the open-versus-sheltered gap, the
+wet-versus-dry gap, the hand-computed 3 September clear-sky flux, a refusal when a source line is
+empty, and a rotated footprint whose occupied cells are the polygon. The local map has a separate
+**Skin** layer (`POST /scenes/{id}/solved-skin`). The temperature slider is read there as air = slider − 12 °C.
+Rainfall intensity wets the hour. Wind speed and bearing change the local wind. The massing on that
+layer is the building polygon: a cell is a roof only when its centre sits inside the outline, the roof
+is not its own shadow, and the shelter march uses that height. The skin solve itself is on a 1.25 m
+grid (four times the analysis grid). Land cover is still the 5 m class, repeated, because a finer
+survey is not held. The scored heat path still uses the 5 m axis-aligned envelope. A Run also
+traces wind threads around the building outline: a sparse district sheet, a street sheet, and a
+2.5 m sheet beside the buildings. The camera height chooses which sheet is drawn. That trace is
+not a CFD solve and does not replace the stored OpenFOAM channel until a run has produced it. The Landsat Heat layer is still the scored picture, and `DRAINAGE_STANDARD_MM_H`
+is still 134. Albedo, emissivity, and the transfer coefficient on that layer are stated screening
+assumptions, not Hong Kong measurements. No scored number moved, so §5 needs no number note.

@@ -1,0 +1,31 @@
+{
+  "artefact": "kings_park_bright_sunshine",
+  "station": "King's Park",
+  "unit": "hours",
+  "retrieved": "2026-12-02",
+  "datasetPage": "https://data.gov.hk/en-data/dataset/hk-hko-rss-daily-total-bright-sunshine",
+  "sourceUrlPattern": "https://data.weather.gov.hk/weatherAPI/cis/csvfile/KP/{year}/daily_KP_SUN_{year}.csv",
+  "licence": "Unresolved. data.gov.hk permits commercial use with attribution. The Observatory's own conditions require prior written authorisation and bar sale or exchange for reward. This file is a development cache of three scene dates. It is not a clearance for a paid study.",
+  "distanceNote": "King's Park is in Kowloon, about 20 km from the Hung Shui Kiu study window. These hours set a daily sunshine fraction. They are not a pyranometer in the window.",
+  "completenessNote": "The letter in completeness is copied from the CSV column 數據完整性. It is not interpreted here.",
+  "days": [
+    {
+      "date": "2022-09-03",
+      "hours": 11.1,
+      "completeness": "C",
+      "scene": "LC08_L2SP_122044_20220903_02_T1"
+    },
+    {
+      "date": "2024-07-07",
+      "hours": 10.6,
+      "completeness": "C",
+      "scene": "LC09_L2SP_121045_20240707_02_T1"
+    },
+    {
+      "date": "2025-08-26",
+      "hours": 10.4,
+      "completeness": "C",
+      "scene": "LC08_L2SP_122044_20250826_02_T1"
+    }
+  ]
+}

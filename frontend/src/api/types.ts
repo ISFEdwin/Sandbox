@@ -66,6 +66,8 @@ export interface TerrainMeta {
   terrainSource?: string | null
   wetGridUrl?: string | null
   heatmapUrl?: string | null
+  /** Solved-skin picture. Absent until a surface-balance hour has been drawn. */
+  skinUrl?: string | null
   /** Building footprint GeoJSON (kept for backend analysis; not rendered as pillars). */
   buildingsUrl?: string | null
   buildingsMeta?: BuildingsMeta | null
@@ -169,6 +171,8 @@ export interface LayerVisibility {
   boundary: boolean
   wetGrid: boolean
   heatmap: boolean
+  /** Solved skin from the surface balance. Separate from the Landsat heatmap. */
+  solvedSkin: boolean
   /**
    * The prevailing-wind corridor and its optional shelter diagnostic.
    *
@@ -362,6 +366,23 @@ export interface RunResult {
   explanationCard?: unknown
   status: string
   warning: string
+  /**
+   * Threads computed for this run. Far, street, and building densities.
+   * Absent on a run from an older server.
+   */
+  windLayers?: {
+    status: string
+    note: string
+    direction: string
+    inletMps: number
+    cellM?: number
+    closeCellM?: number
+    layers: {
+      district: { count: number; features: unknown[] }
+      street: { count: number; features: unknown[] }
+      building: { count: number; features: unknown[] }
+    }
+  } | null
 }
 
 /** Provenance for the building footprint GeoJSON. */

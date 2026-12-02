@@ -1710,6 +1710,44 @@ def post_wind_heat(scene_id: str, body: RunRequest) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
 
+@router.post("/scenes/{scene_id}/solved-skin")
+def post_solved_skin(scene_id: str, body: RunRequest) -> dict:
+    """POST /api/scenes/{sceneId}/solved-skin -- one hour of the surface balance.
+
+    A separate picture from the Landsat heat overlay. The temperature slider
+    is read as air = slider − 12 °C. Rainfall wets the surface. Wind speed
+    and bearing change which cells lose heat. Screening only.
+    """
+    from app.services import run_service
+    from app.services.wind_presets import resolve_wind
+
+    plan_ids = [p for p in (body.plan_ids or []) if p]
+    if not plan_ids and body.plan_id:
+        plan_ids = [body.plan_id]
+    wind = resolve_wind(
+        direction=body.wind_from or "NE",
+        season=body.wind_season,
+        height_m=body.wind_height_m,
+        preset=body.wind_preset or "pland",
+        speed_mps=body.wind_speed_mps,
+    )
+    if wind is None or not wind.get("ok"):
+        raise HTTPException(
+            status_code=422,
+            detail=(wind or {}).get("reason") or "wind could not be resolved",
+        )
+    try:
+        return run_service.solved_skin_overlay(
+            scene_id,
+            temperature_c=body.temperature_c,
+            rainfall_mm=body.rainfall_mm,
+            features=intervention_features_many(plan_ids),
+            wind=wind,
+        )
+    except run_service.RunInputsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
 @router.post("/scenes/{scene_id}/pins/{feature_id}/pin")
 def repin_intervention(scene_id: str, feature_id: str) -> dict:
     """POST /api/scenes/{sceneId}/pins/{featureId}/pin -- put one back.

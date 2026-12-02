@@ -5,6 +5,7 @@
  * scene); Run sends them and the **whole project selection** to the live
  * simulation endpoint, so a run scores every active project together.
  */
+import { useEffect } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -61,6 +62,23 @@ export default function SlidersPanel() {
   // These are *air* temperatures; air ~= surface - 12 C, so each button sets
   // the equivalent surface mean so it stays honest to the surface slider.
   const temperatureC = Number(scene?.envParams.temperature ?? 30)
+  const refreshSolvedSkin = useSceneStore((s) => s.refreshSolvedSkin)
+  const windLayers = useSceneStore((s) => s.runResult?.windLayers)
+  const skinReading = useSceneStore((s) => s.skinReading)
+  const windFrom = useSceneStore((s) => s.windFrom)
+  const windPreset = useSceneStore((s) => s.windPreset)
+  const windSpeedMps = useSceneStore((s) => s.windSpeedMps)
+  const sceneId = scene?.sceneId
+  const planKey = selectedPlanIds.join(',')
+  const stagedPlanId = sandbox.stagedPlanId
+
+  useEffect(() => {
+    if (!sceneId) return
+    const timer = window.setTimeout(() => {
+      void refreshSolvedSkin()
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [sceneId, intensity, temperatureC, windFrom, windPreset, windSpeedMps, planKey, stagedPlanId, placed, refreshSolvedSkin])
   const TEMP_PRESETS = [
     { label: 'Hot night', value: 40, airC: 28, color: '#f5a623', onColor: '#1a1a1a' },
     { label: 'Very hot', value: 45, airC: 33, color: '#ff6b6b', onColor: '#1a1a1a' },
@@ -179,9 +197,14 @@ export default function SlidersPanel() {
           max={50}
           value={temperatureC}
           marks={[{ value: 41, label: '41°' }]}
-          caption="Re-anchors the heatmap to this mean; shade, green and wind shelter still decide which cells run hotter or cooler."
+          caption="Heat re-anchors the Landsat picture to this mean. Skin reads it as air temperature, 12 °C lower, and solves the surface. Rainfall intensity is the millimetres that wet Skin this hour."
           onChange={(temperature) => setEnvParams({ temperature })}
         />
+        {skinReading?.meanSkinC != null && (
+          <Typography variant="caption" color="text.secondary" sx={{ fontSize: 8.5, display: 'block', mt: -1 }}>
+            {`Skin mean ${skinReading.meanSkinC} °C from air ${skinReading.airTemperatureC} °C. ${skinReading.cellM ?? '—'} m cells, ${skinReading.occupiedCells ?? '—'} on the building outline. Wind ${skinReading.inletMps ?? '—'} m/s from ${skinReading.shelterBearing ?? '—'}. Scale 16–48 °C.`}
+          </Typography>
+        )}
 
         <Box>
           <Typography className="hud-label" sx={{ fontSize: 8.5, mb: 0.25 }}>
@@ -246,6 +269,11 @@ export default function SlidersPanel() {
             '▶ Run Simulation'
           )}
         </Button>
+        {windLayers?.layers && (
+          <Typography variant="caption" color="text.secondary" sx={{ fontSize: 8.5, display: 'block', mt: 0.5 }}>
+            {`Wind from this run: ${windLayers.layers.district.count} threads across the district, ${windLayers.layers.street.count} at street scale, ${windLayers.layers.building.count} beside buildings (${windLayers.closeCellM ?? '—'} m). Zoom in for the next layer. Not a CFD solve.`}
+          </Typography>
+        )}
 
         {selectedPlanIds.length === 0 && placed === 0 && !running && (
           <Typography variant="caption" color="text.secondary">

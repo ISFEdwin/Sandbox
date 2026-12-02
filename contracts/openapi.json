@@ -4519,7 +4519,7 @@
     },
     "/api/scenes/{scene_id}/compare-schemes": {
       "post": {
-        "description": "POST /api/scenes/{sceneId}/compare-schemes\n\nTwo schemes on one set of axes. Request body::\n\n    {\n      \"a\": {\"planIds\": [], \"label\": \"Today\"},\n      \"b\": {\"planIds\": [\"...\"], \"label\": \"HSK Park + MTR\"},\n      \"rainfallMm\": 450, \"temperatureC\": 30, \"tideState\": \"low\"\n    }\n\n``a`` and ``b`` are scored against the same baseline and the same storm.\nThe response's rows keep their own units and ``combinedScore`` is null on\nevery call -- the axis-by-axis read is the product, not a ranking.\n\nThe wind corridor is returned as a GeoJSON LineString per scheme, so the map\ncan draw the same walk the row reports rather than a second computation.\n\nThe per-cell fields behind the rows are differenced and returned as\n``mapDiff``: heat always, routed flood when both schemes have it. A layer\nthat cannot be compared is returned refused with its reason, never as an\nempty picture -- \"no change\" and \"not comparable\" are different answers.",
+        "description": "POST /api/scenes/{sceneId}/compare-schemes\n\nTwo schemes on one set of axes. Request body::\n\n    {\n      \"a\": {\"planIds\": [], \"label\": \"Today\"},\n      \"b\": {\"planIds\": [\"...\"], \"label\": \"HSK Park + MTR\"},\n      \"rainfallMm\": 450, \"temperatureC\": 30, \"tideState\": \"low\"\n    }\n\n``a`` and ``b`` are scored against the same baseline and the same storm.\nThe response's rows keep their own units and ``combinedScore`` is null on\nevery call -- the axis-by-axis read is the product, not a ranking.\n\nThe wind corridor is returned as a GeoJSON LineString per scheme, so the map\ncan draw the same walk the row reports rather than a second computation.",
         "operationId": "post_compare_schemes_api_scenes__scene_id__compare_schemes_post",
         "parameters": [
           {
@@ -6255,6 +6255,61 @@
           }
         },
         "summary": "Post Sensitivity"
+      }
+    },
+    "/api/scenes/{scene_id}/solved-skin": {
+      "post": {
+        "description": "POST /api/scenes/{sceneId}/solved-skin -- one hour of the surface balance.\n\nA separate picture from the Landsat heat overlay. The temperature slider\nis read as air = slider − 12 °C. Rainfall wets the surface. Wind speed\nand bearing change which cells lose heat. Screening only.",
+        "operationId": "post_solved_skin_api_scenes__scene_id__solved_skin_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scene_id",
+            "required": true,
+            "schema": {
+              "title": "Scene Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Solved Skin Api Scenes  Scene Id  Solved Skin Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Solved Skin",
+        "tags": [
+          "scenes"
+        ]
       }
     },
     "/api/scenes/{scene_id}/storm/playback": {

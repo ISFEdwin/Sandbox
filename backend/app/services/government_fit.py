@@ -1421,6 +1421,35 @@ def _entry_line(entry: Mapping[str, Any]) -> str:
     )
 
 
+#: Step 1 of the funding memo: what the two screening pictures actually draw.
+#: These are the exact strings the exported annex carries, so a reviewer reading
+#: the DOCX/Markdown sees the same honest labels that sit under the on-screen
+#: controls. Single source of truth: the frontend captions in ``App.tsx`` are
+#: worded to match these, and the annex renders these verbatim.
+#:
+#: The flood grid is the CN-weighted runoff ACCUMULATION routed down the D8
+#: cascade (``wetgrid`` sidecar ``flow.field == "cnWeightedRunoffAccumulation"``),
+#: so the label names flow accumulation and rules out the two quantities it is
+#: most often mistaken for. The heat picture is the observed-LST-anchored field
+#: rendered as a departure from a Landsat site mean -- not air temperature and
+#: not an absolute surface temperature. A solved surface-temperature field exists
+#: as a separate control; it does not replace this picture, so the Landsat-mean
+#: departure is stated as the current basis.
+MAP_LAYER_LABELS: tuple[tuple[str, str], ...] = (
+    (
+        "Flood layer",
+        "Flow accumulation: each cell's total upstream runoff (m3), routed down "
+        "the D8 cascade. Not standing depth, not retained storage.",
+    ),
+    (
+        "Heat layer",
+        "Departure from a Landsat mean (site-mean anomaly, degrees C). Scene "
+        "LC08_L2SP_122044_20220903_02_T1. Not air temperature, not absolute "
+        "surface temperature. This Landsat-mean departure is the current basis.",
+    ),
+)
+
+
 def render_screening_basis_annex(fit: Mapping[str, Any]) -> str:
     """One page a consultant can paste. Figures come from the fit and the file."""
     GovernmentFit.model_validate(fit)
@@ -1541,6 +1570,13 @@ def render_screening_basis_annex(fit: Mapping[str, Any]) -> str:
             f"  - {row['gate']} · {row['name']}: {_fmt(row['value'])} {row['unit']} — "
             f"{row['basis']}"
         )
+    lines.append("")
+    # Step 1 of the funding memo: the exported annex carries the same honest
+    # map-layer labels the on-screen controls show, so a reviewer reading the
+    # DOCX/Markdown can tell what each picture draws without opening the app.
+    lines.append("Map layers shown")
+    for name, caption in MAP_LAYER_LABELS:
+        lines.append(f"- {name}: {caption}")
     lines.append("")
     lines.append(
         "This annex is not an environmental permit, a section 16 decision, or a "

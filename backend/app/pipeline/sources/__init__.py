@@ -15,8 +15,12 @@ Two rules for every adapter:
   first page returns a plausible, under-counted layer. Page on ``resultOffset``
   and check the total against ``returnCountOnly``.
 
-No adapters are implemented yet. Increment B adds ``dsd.py``; Increment C adds
-the rest.
+``featureserver.py`` pages a query until ``returnCountOnly`` matches.
+``dsd.py`` reads stormwater-pipe attributes for one extent and does not write
+geometry. ``hko.py`` parses the Observatory hourly-rainfall feed. None of
+these is wired into the hourly storm: the 134 mm/h standard stays the scored
+drainage proxy until a capacity grid is sealed. Increment C still adds the
+remaining providers.
 """
 
 from __future__ import annotations

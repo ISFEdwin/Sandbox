@@ -92,6 +92,41 @@ export async function runSimulation(
   return data
 }
 
+export interface SolvedSkinReading {
+  status: string
+  warning?: string
+  skinUrl: string | null
+  meanSkinC?: number
+  minSkinC?: number
+  maxSkinC?: number
+  airTemperatureC?: number
+  sliderC?: number
+  rainfallMm?: number
+  inletMps?: number
+  shelterBearing?: string
+  massing?: string
+  occupiedCells?: number
+  cellM?: number
+  assumption?: string
+  colourScaleC?: number[]
+  furtherInformation?: string[]
+}
+
+export async function fetchSolvedSkin(
+  sceneId: string,
+  body: {
+    rainfallMm: number
+    temperatureC: number
+    planId: string | null
+    planIds?: string[]
+  } & WindRequest,
+): Promise<SolvedSkinReading> {
+  const { data } = await http.post<SolvedSkinReading>(`/scenes/${sceneId}/solved-skin`, body, {
+    timeout: RUN_TIMEOUT_MS,
+  })
+  return data
+}
+
 export async function fetchWindHeat(
   sceneId: string,
   body: {

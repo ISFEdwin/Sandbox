@@ -7,7 +7,7 @@
  */
 import { create } from 'zustand'
 
-import { fetchWindHeat, getScene, getTerrain, runSimulation, type WindHeatReading } from '@/api/sceneApi'
+import { fetchSolvedSkin, fetchWindHeat, getScene, getTerrain, runSimulation, type SolvedSkinReading, type WindHeatReading } from '@/api/sceneApi'
 import { errorMessage } from '@/api/client'
 import type {
   EnvParams,
@@ -93,6 +93,14 @@ export interface SceneState {
     }
   } | null
   windDiagnosticUrl: string | null
+  /**
+   * The comparison diff currently draped, and which layer it is.
+   *
+   * Map state like the corridor, so the viewer reads it from here. `key` is
+   * what the panel's chips highlight; `url` null means no diff is drawn.
+   */
+  compareDiffUrl: string | null
+  compareDiffKey: 'heat' | 'flood' | null
   /** Meteorological FROM bearing. The OpenFOAM file for this name is the channel. */
   windFrom: string
   windSeason: 'annual' | 'summer' | 'winter'
@@ -105,6 +113,8 @@ export interface SceneState {
   windSpeedMps: number | null
   windHeat: WindHeatReading | null
   windHeatLoading: boolean
+  skinReading: SolvedSkinReading | null
+  skinLoading: boolean
   load: (sceneId: string) => Promise<void>
   setEnvParams: (patch: Partial<EnvParams>) => void
   run: (planIds: string[] | null) => Promise<void>
@@ -120,12 +130,21 @@ export interface SceneState {
     }
   } | null) => void
   setWindDiagnosticUrl: (url: string | null) => void
+  /**
+   * Show one diff layer, or clear the drape with `null`.
+   *
+   * The URL and the key travel together because the panel needs to know which
+   * chip is active, and a picture whose caption names the wrong layer is worse
+   * than no picture.
+   */
+  setCompareDiff: (key: 'heat' | 'flood' | null, url: string | null) => void
   setWindFrom: (direction: string) => void
   setWindTable: (season: 'annual' | 'summer' | 'winter', heightM: 500 | 300 | 200) => void
   setWindSpeedScale: (scale: number) => void
   setWindPreset: (preset: 'pland' | 'signal3' | 'signal8' | 'signal10' | 'manual') => void
   setWindSpeedMps: (speed: number) => void
   refreshWindHeat: () => Promise<void>
+  refreshSolvedSkin: () => Promise<void>
   clearError: () => void
   planProjectLoading: boolean
   setPlanProjectLoading: (v: boolean) => void
@@ -138,12 +157,15 @@ export const DEFAULT_LAYERS: LayerVisibility = {
   // features but shows none of them reads as a broken demo.
   wetGrid: false,
   heatmap: false,
+  solvedSkin: true,
   wind: false,
   interventions: true,
   props: true,
   realBuildings: true,
   massing25d: false,
 }
+
+let skinRequest = 0
 
 export const useSceneStore = create<SceneState>((set, get) => ({
   sceneId: '',
@@ -155,6 +177,8 @@ export const useSceneStore = create<SceneState>((set, get) => ({
   viewMode: 'tactical',
   windCorridor: null,
   windDiagnosticUrl: null,
+  compareDiffUrl: null,
+  compareDiffKey: null,
   windFrom: 'NE',
   windSeason: 'annual',
   windHeightM: 500,
@@ -163,6 +187,8 @@ export const useSceneStore = create<SceneState>((set, get) => ({
   windSpeedMps: null,
   windHeat: null,
   windHeatLoading: false,
+  skinReading: null,
+  skinLoading: false,
   runResult: null,
   running: false,
   runError: null,
@@ -192,7 +218,8 @@ export const useSceneStore = create<SceneState>((set, get) => ({
         })
         return
       }
-      set({ scene, terrain, loading: false, windCorridor: null, windDiagnosticUrl: null })
+      set({ scene, terrain, loading: false, windCorridor: null, windDiagnosticUrl: null,
+        compareDiffUrl: null, compareDiffKey: null })
     } catch (error) {
       set({ error: errorMessage(error), loading: false })
     }
@@ -264,7 +291,12 @@ export const useSceneStore = create<SceneState>((set, get) => ({
               heatmapUrl: result.overlays.heatmapUrl,
             }
           : state.terrain,
-        layers: { ...state.layers, wetGrid: true, heatmap: true },
+        layers: {
+          ...state.layers,
+          wetGrid: true,
+          heatmap: true,
+          wind: result.windLayers ? true : state.layers.wind,
+        },
       }))
     } catch (error) {
       set({ running: false, runError: errorMessage(error) })
@@ -299,6 +331,9 @@ export const useSceneStore = create<SceneState>((set, get) => ({
     })),
 
   setWindDiagnosticUrl: (url) => set({ windDiagnosticUrl: url }),
+
+  setCompareDiff: (key, url) =>
+    set({ compareDiffKey: url ? key : null, compareDiffUrl: url }),
 
   setWindFrom: (direction) =>
     set((state) => ({
@@ -348,6 +383,43 @@ export const useSceneStore = create<SceneState>((set, get) => ({
       }))
     } catch {
       set({ windHeatLoading: false })
+    }
+  },
+
+  refreshSolvedSkin: async () => {
+    const seq = ++skinRequest
+    const { sceneId, scene, windFrom, windSeason, windHeightM, windPreset, windSpeedMps } = get()
+    if (!sceneId) return
+    const { usePlanStore } = await import('@/state/planStore')
+    const { runPlanIds, useSandboxStore } = await import('@/state/sandboxStore')
+    const planIds = runPlanIds(
+      usePlanStore.getState().selectedPlanIds,
+      useSandboxStore.getState(),
+    )
+    set({ skinLoading: true })
+    try {
+      const reading = await fetchSolvedSkin(sceneId, {
+        rainfallMm: Number(scene?.envParams.precipitation ?? DEFAULT_RAINFALL_MMH),
+        temperatureC: Number(scene?.envParams.temperature ?? DEFAULT_TEMPERATURE_C),
+        planId: planIds[0] ?? null,
+        planIds,
+        windFrom,
+        windSeason,
+        windHeightM,
+        windPreset,
+        windSpeedMps,
+      })
+      if (seq !== skinRequest) return
+      set((state) => ({
+        skinReading: reading,
+        skinLoading: false,
+        terrain: state.terrain && reading.skinUrl
+          ? { ...state.terrain, skinUrl: reading.skinUrl }
+          : state.terrain,
+      }))
+    } catch {
+      if (seq !== skinRequest) return
+      set({ skinLoading: false })
     }
   },
 

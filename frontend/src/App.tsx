@@ -43,6 +43,32 @@ import SandboxViewer, { setPanelInsetLeft } from './view/SandboxViewer'
 
 const CHAT_WIDTH = 340
 
+/**
+ * What each picture actually draws, in the reviewer's own words.
+ *
+ * These captions are the whole of Step 1 of the funding memo: a reviewer
+ * screenshots the Flood and Heat controls and reads, in the visible label,
+ * which quantity is drawn -- without opening the code. The flood grid is the
+ * CN-weighted runoff ACCUMULATION routed down the D8 cascade (the wetgrid
+ * sidecar's `flow.field` is `cnWeightedRunoffAccumulation`), so the label says
+ * flow accumulation and explicitly rules out standing depth and retained
+ * storage, the two quantities it is most often mistaken for.
+ *
+ * The heat picture is the observed-LST-anchored field rendered as a DEPARTURE
+ * FROM A LANDSAT MEAN (a site-mean anomaly, in degrees) -- not air temperature
+ * and not an absolute surface temperature. Scene LC08_L2SP_122044_20220903_02_T1
+ * is the canonical anchor. A solved surface-temperature field exists as a
+ * separate control (Skin); it does not replace this picture, so the Landsat-mean
+ * departure is the current basis for the Heat control.
+ */
+const FLOOD_CAPTION =
+  'Flow accumulation: each cell’s total upstream runoff (m³) routed downhill. ' +
+  'Not standing depth, not retained storage.'
+const HEAT_CAPTION =
+  'Departure from a Landsat mean (site-mean anomaly, °C). Scene ' +
+  'LC08_L2SP_122044_20220903_02_T1. Not air temperature, not absolute surface ' +
+  'temperature. This Landsat-mean departure is the current basis.'
+
 function LayerToggles() {
   const layers = useSceneStore((s) => s.layers)
   const toggleLayer = useSceneStore((s) => s.toggleLayer)
@@ -50,9 +76,14 @@ function LayerToggles() {
   const terrain = useSceneStore((s) => s.terrain)
   const hasWet = Boolean(terrain?.wetGridUrl)
   const hasHeat = Boolean(terrain?.heatmapUrl)
-  const hasWind = Boolean(useSceneStore((s) => s.windCorridor ?? s.windDiagnosticUrl))
+  const hasSkin = Boolean(terrain?.skinUrl)
+  const skinLoading = useSceneStore((s) => s.skinLoading)
+  const hasWind = Boolean(useSceneStore((s) => s.windCorridor ?? s.windDiagnosticUrl ?? s.runResult?.windLayers))
   return (
-    <Stack spacing={0.75} sx={{ alignItems: 'stretch' }}>
+    <Stack spacing={0.75} sx={{ alignItems: 'stretch', width: 232 }}>
+      {/* Flood + Heat each carry the honest caption so the toggle and its
+          meaning are read together -- a bare "Flood" button is the ambiguity
+          the memo steps over. */}
       <Button
         size="small"
         variant={layers.wetGrid ? 'contained' : 'outlined'}
@@ -62,6 +93,12 @@ function LayerToggles() {
       >
         Flood
       </Button>
+      <Typography
+        variant="caption"
+        sx={{ fontSize: 8.5, lineHeight: 1.25, color: 'text.secondary', mt: -0.4 }}
+      >
+        {FLOOD_CAPTION}
+      </Typography>
       <Button
         size="small"
         variant={layers.heatmap ? 'contained' : 'outlined'}
@@ -70,6 +107,21 @@ function LayerToggles() {
         sx={{ minWidth: 0, px: 1, py: 0.4, fontSize: 10, lineHeight: 1 }}
       >
         Heat
+      </Button>
+      <Typography
+        variant="caption"
+        sx={{ fontSize: 8.5, lineHeight: 1.25, color: 'text.secondary', mt: -0.4 }}
+      >
+        {HEAT_CAPTION}
+      </Typography>
+      <Button
+        size="small"
+        variant={layers.solvedSkin ? 'contained' : 'outlined'}
+        disabled={!hasSkin && !skinLoading}
+        onClick={() => toggleLayer('solvedSkin')}
+        sx={{ minWidth: 0, px: 1, py: 0.4, fontSize: 10, lineHeight: 1 }}
+      >
+        {skinLoading ? 'Skin…' : 'Skin'}
       </Button>
       <Button
         size="small"
