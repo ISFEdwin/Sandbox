@@ -629,8 +629,57 @@ layer is the building polygon: a cell is a roof only when its centre sits inside
 is not its own shadow, and the shelter march uses that height. The skin solve itself is on a 1.25 m
 grid (four times the analysis grid). Land cover is still the 5 m class, repeated, because a finer
 survey is not held. The scored heat path still uses the 5 m axis-aligned envelope. A Run also
-traces wind threads around the building outline: a sparse district sheet, a street sheet, and a
-2.5 m sheet beside the buildings. The camera height chooses which sheet is drawn. That trace is
+traces wind threads around the building outline: a sparse district sheet, a street sheet,
+and finer sheets added beside the buildings as the view comes closer. Every extruded
+box turns the thread; the line is drawn in the gap, about 2 m clear of the wall.
+Beside a short box the line stays under that eave. Beside a taller box it climbs
+to that box's own height. The box is the 90th percentile of the city-tile surface:
+the two towers are 94 m against a 99 m tile (ratio 1.05) and the ordinary tall
+blocks are 40–45 m against a peak near 50 m (ratio about 1.15). The thread uses
+that same height and stops at 100 m, the tallest tile. The drawn line is averaged
+over about 10 m and the corners are cut, so the cell walk is a curve. A point
+that would enter a box stays on the walk. Open ground, with no box
+nearby, stays at 16 m. A closer view adds threads; it does not remove the street
+threads already drawn. The city-tile mesh and these outlines agree to about a
+metre horizontally; the channel uses the outlines.
+Each thread is one line at that height, on the same ground as the massing. That trace is
 not a CFD solve and does not replace the stored OpenFOAM channel until a run has produced it. The Landsat Heat layer is still the scored picture, and `DRAINAGE_STANDARD_MM_H`
 is still 134. Albedo, emissivity, and the transfer coefficient on that layer are stated screening
 assumptions, not Hong Kong measurements. No scored number moved, so §5 needs no number note.
+
+## 18. Update — 3 Dec 2026: the wind threads follow the street, and the close sheets appear
+
+This supersedes the thread description in §17. The stored threads were a cell walk: a thread stepped
+cell to cell, was pushed 2.4 m off a wall, then averaged over about 10 m to hide the staircase. Measured
+against the committed outlines, the drawn lines sat a median 13.7 m from the nearest footprint and 7.7 m
+above its roof, which is why they read as ribbons floating beside the massing rather than air in the
+street. Averaging cannot hug a wall; it pulls the line into the middle of the gap.
+
+What runs now, in `backend/app/services/wind_layers.py`:
+
+- The thread is advected, not walked. A deflection field is built from the same outline raster the 2.5D
+  boxes extrude: the distance to the nearest box gives a normal, the part of the inlet bearing heading
+  into that wall is replaced by a slide along it, and the effect fades over 12 m. Open air is the plain
+  bearing. A second-order step of 1.5 m draws a curve, so no averaging pass is needed. A thread stops at
+  a wall instead of passing through it.
+- Height is a roof field, not a nearest-neighbour lookup. A maximum filter at growing radii, scaled down
+  with distance, holds the local roof flat across a street up to about 24 m wide and ramps toward a tower
+  over roughly 30 m. The line rides that roof, floored at 8 m so a low shed does not put it on the
+  pavement, capped at 100 m. On the committed scene the lines now sit a median 0.2–2.6 m from the nearest
+  footprint and 1–2 m above its roof; the tallest reaches 94.2 m, which is exactly the `bldg-0372` box.
+- A thread carries at most 200 vertices. The four sheets total about 58k points against the previous
+  build's payload, and `picture_for_scene` takes about 1.3 s.
+
+The close sheets had a separate fault. `windRange` asked `scene.globe.pick`, and `SandboxViewer` hides the
+globe while the terrain tileset is the floor, so the pick returned nothing and the range fell back to
+camera altitude. The range now reads the depth buffer first, then the globe, then the ellipsoid. Verified
+in the local app at 487 / 367 / 209 / 164 m camera height, the shown counts were 180, 295, 295, 544 — street,
+then street and building, then the facade sheet — so zooming now adds detail instead of only narrowing the
+view. The per-frame check is throttled to 150 ms because the depth readback is a GPU stall; `moveEnd` still
+updates immediately.
+
+Checks: `tests/test_wind_layers.py` (9) covers a unit deflection field, a line sliding along a face without
+entering the box, no lateral drift far from a box, the street roof height, the ramp toward a tower, the
+vertex thinning, and the climb to 94 m. `frontend/src/view/windLodLayer.test.ts` (7) covers the depth,
+globe and ellipsoid fallbacks. Backend suite and 152 frontend tests green on 3 Dec. The thread model is
+still not a CFD solve, and no scored number moved, so §5 needs no number note.

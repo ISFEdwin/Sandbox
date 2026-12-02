@@ -43,7 +43,7 @@ import { hk1980ToEcefMatrix } from './hk1980Transform'
 import { addInterventions, type InterventionLayerHandle } from './interventionLayer'
 import { addCorridor, type CorridorHandle } from './corridorLayer'
 import { addOpenfoamStreamlines, type OpenfoamCollection } from './openfoamLayer'
-import { addWindLod, windLevel, type WindLayerPicture } from './windLodLayer'
+import { addWindLod, windLevels, windRange, type WindLayerPicture, type WindLevel } from './windLodLayer'
 import { addProposals, type ProposalLayerHandle } from './proposalLayer'
 import { useSandboxStore } from '@/state/sandboxStore'
 import { useCutawayStore } from '@/undersideReading'
@@ -635,7 +635,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
       viewer.scene.requestRender()
       return
     }
-    if (!layers.wind) {
+    if (!layers.wind || !aboveGround) {
       viewer.scene.requestRender()
       return
     }
@@ -688,37 +688,46 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
       corridorRef.current?.dispose()
       corridorRef.current = null
     }
-  }, [corridorKey, layers.wind, showMassing25d, windFrom, windLayers])
+  }, [corridorKey, layers.wind, showMassing25d, windFrom, windLayers, aboveGround])
 
   // Threads from the last Run. The camera height picks the density.
   useEffect(() => {
     const viewer = viewerRef.current
     windLodRef.current?.dispose()
     windLodRef.current = null
-    if (!isLive(viewer) || !layers.wind || !windLayers?.layers) return
+    if (!isLive(viewer) || !aboveGround || !layers.wind || !windLayers?.layers) return
 
     const picture = windLayers as WindLayerPicture
     const handle = addWindLod(viewer, picture, useSceneStore.getState().windSpeedScale)
     windLodRef.current = handle
-    const apply = () => {
+    const hasFacade = (picture.layers.facade?.features?.length ?? 0) > 0
+    // Reading the depth buffer costs a GPU readback, so the per-frame check is
+    // throttled. A zoom that ends still updates immediately through moveEnd.
+    let lastCheck = 0
+    const apply = (force = false) => {
       const live = viewerRef.current
       if (!isLive(live)) return
-      const next = windLevel(live.camera.positionCartographic.height)
-      if (windLodRef.current?.level !== next) windLodRef.current?.show(next)
+      const now = performance.now()
+      if (!force && now - lastCheck < 150) return
+      lastCheck = now
+      const next = windLevels(windRange(live), hasFacade).join(',')
+      if (windLodRef.current?.key !== next) windLodRef.current?.show(next.split(',') as WindLevel[])
     }
-    apply()
+    apply(true)
     // setView from the zoom buttons moves the camera without a flight, and
     // with requestRenderMode the camera event can land before this listener
     // sees a frame. postRender runs on the frame the zoom asks for.
-    viewer.scene.postRender.addEventListener(apply)
-    viewer.camera.moveEnd.addEventListener(apply)
+    const onPostRender = () => apply(false)
+    const onMoveEnd = () => apply(true)
+    viewer.scene.postRender.addEventListener(onPostRender)
+    viewer.camera.moveEnd.addEventListener(onMoveEnd)
     return () => {
-      viewer.scene.postRender.removeEventListener(apply)
-      viewer.camera.moveEnd.removeEventListener(apply)
+      viewer.scene.postRender.removeEventListener(onPostRender)
+      viewer.camera.moveEnd.removeEventListener(onMoveEnd)
       windLodRef.current?.dispose()
       windLodRef.current = null
     }
-  }, [windLayers, layers.wind])
+  }, [windLayers, layers.wind, aboveGround])
 
   // A preset or a table change only recolors. Rebuilding the threads here
   // drops them, and with requestRenderMode the replacement often never paints.
