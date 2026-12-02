@@ -209,6 +209,8 @@ export async function createAiPlan(
     allowedTypes?: string[] | null
     /** Phase 2 R13: answers to a previous response's questions. */
     answeredQuestions?: AnsweredQuestion[]
+    /** Named-geometry reference the deterministic retriever resolved; no coordinates. */
+    reference?: string | null
   } = {},
 ): Promise<AiPlanResult> {
   const payload: Record<string, unknown> = {
@@ -221,6 +223,9 @@ export async function createAiPlan(
   }
   if (options.answeredQuestions && options.answeredQuestions.length > 0) {
     payload.answeredQuestions = options.answeredQuestions
+  }
+  if (options.reference) {
+    payload.reference = options.reference
   }
   const { data } = await http.post<AiPlanResult>(`/scenes/${sceneId}/ai-plan`, payload)
   return data

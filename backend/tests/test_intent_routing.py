@@ -120,6 +120,26 @@ def test_the_designs_verbs_are_all_covered() -> None:
         assert any(verb in p for p in INTERVENTION_CORPUS), verb
 
 
+def test_a_polite_add_is_still_an_intervention() -> None:
+    """A question mark does not hide a verb and a proposal noun."""
+    phrase = "Could you add a park next to the MTR station?"
+    out = classify_turn(phrase, _card())
+    assert out.intent == "intervention", (phrase, out.intent)
+    assert out.intent_hint, out.intent_hint
+
+
+def test_an_unmarked_imperative_stays_ambiguous() -> None:
+    """Explain / summarise / show-me are not wh-questions on the keyless path."""
+    for phrase in (
+        "Explain the tide assumption in this comparison.",
+        "Summarise the drainage deficit for both schemes.",
+        "Show me why the east side is sheltered.",
+    ):
+        out = classify_turn(phrase, _card())
+        assert out.intent == "ambiguous", (phrase, out.intent)
+        assert out.intent_hint is None, (phrase, out.intent_hint)
+
+
 def test_a_question_phrasing_stays_a_question() -> None:
     for phrase in QUESTION_CORPUS:
         out = classify_turn(phrase, _card())
@@ -252,6 +272,17 @@ def test_the_fixture_matches_the_backend_vocabulary() -> None:
         "contracts/intent_vocabulary.json is stale: kinds"
     assert data["regions"] == intent_mod.REGION_WORDS, \
         "contracts/intent_vocabulary.json is stale: regions"
+    # v2 (steps 1/3): the named-geometry reference vocabulary lives in
+    # app/agent/retriever.py and is re-exported through this module, so the same
+    # one-file pin covers it. A reference names data the area holds -- never a
+    # coordinate -- and widening it here without widening the guard is the drift
+    # this test was written to stop (DESIGN R2, one cause).
+    assert data["spatialRelations"] == list(intent_mod.SPATIAL_RELATIONS), \
+        "contracts/intent_vocabulary.json is stale: spatialRelations"
+    assert data["relationWords"] == intent_mod.RELATION_WORDS, \
+        "contracts/intent_vocabulary.json is stale: relationWords"
+    assert data["anchorNamespaces"] == list(intent_mod.ANCHOR_NAMESPACES), \
+        "contracts/intent_vocabulary.json is stale: anchorNamespaces"
 
 
 # --------------------------------------------------------------------------- #

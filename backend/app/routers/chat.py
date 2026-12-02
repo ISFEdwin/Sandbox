@@ -26,7 +26,7 @@ def chat(scene_id: str, body: ChatRequest) -> dict:
     """The answer card, complete. Use the stream route when you want the steps."""
     facts = chat_service.build_facts(body.run)
     try:
-        card = chat_service.answer(body.question, facts, body.history)
+        card = chat_service.answer(body.question, facts, body.history, scene_id)
     except Exception as exc:  # a model must never take the endpoint down
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=f"chat failed: {exc}"
@@ -47,7 +47,7 @@ def chat_stream(scene_id: str, body: ChatRequest):
 
     def generate():
         try:
-            for event in chat_service.stream_events(body.question, facts, body.history):
+            for event in chat_service.stream_events(body.question, facts, body.history, scene_id):
                 yield f"event: {event['event']}\ndata: {json.dumps(event)}\n\n"
         except Exception as exc:  # keep the stream well-formed even on a hard failure
             yield f"event: error\ndata: {json.dumps({'event': 'error', 'message': str(exc), 'recoverable': False})}\n\n"

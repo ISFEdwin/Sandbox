@@ -145,6 +145,33 @@ class AnswerCard(BaseModel):
         description="Which rule decided `intent`: 'parser' (the deterministic "
                     "classifier), 'model' (the model alone), or 'both' (they agreed).",
     )
+    # Code-populated provenance, not another channel for model-written prose.
+    # `grounding.texts_of` deliberately does not read this field: identifiers,
+    # URLs, paragraph numbers and thresholds inside a citation are not run
+    # measurements. The sentence they support is still checked normally.
+    citations: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Local reference records supporting the answer; no coordinates "
+                    "or model-supplied measurements are accepted here.",
+    )
+    # Code-owned: the geometry reference the local retriever resolved for this
+    # turn, e.g. "near:project:park" or "between:project:park+channel:0". It is
+    # never model-supplied (classify_turn overwrites any value), it carries no
+    # coordinate, and `/ai-plan` re-resolves it against committed data before it
+    # can affect placement. None when retrieval is off or nothing held was named.
+    intent_reference: str | None = Field(
+        None,
+        description="When intent='intervention' and a named geometry resolved, the "
+                    "reference token the placement step must honour. Code-owned.",
+    )
+    # A named spatial anchor the area does not hold, e.g. a trunk road. Code-owned
+    # and separate from `citations`: the client must not open a whole-area gate
+    # when the sentence asked for a named block we cannot resolve.
+    reference_unresolved: str | None = Field(
+        None,
+        description="Names a spatial anchor the committed data does not hold. "
+                    "When set, the intervention must not be placed on a wider area.",
+    )
 
     @model_validator(mode="before")
     @classmethod

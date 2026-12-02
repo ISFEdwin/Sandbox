@@ -24,6 +24,10 @@ describe('intentVocabulary drift', () => {
     expect(INTENT_VOCABULARY.nouns).toEqual(fixture.nouns)
     expect(INTENT_VOCABULARY.kinds).toEqual(fixture.kinds)
     expect(INTENT_VOCABULARY.regions).toEqual(fixture.regions)
+    // v2 (steps 1/3): the reference vocabulary, owned by the retriever.
+    expect(INTENT_VOCABULARY.spatialRelations).toEqual(fixture.spatialRelations)
+    expect(INTENT_VOCABULARY.relationWords).toEqual(fixture.relationWords)
+    expect(INTENT_VOCABULARY.anchorNamespaces).toEqual(fixture.anchorNamespaces)
   })
 
   it('carries the verbs the old client regex dropped (R2)', () => {

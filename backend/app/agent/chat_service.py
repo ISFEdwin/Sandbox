@@ -184,6 +184,10 @@ def _card_from(draft: dict[str, Any], facts: dict[str, Any], *, revised: bool) -
     card.caveats = []
     card.followups = []
     card.confidence = None
+    # A model cannot mint a citation. Only the deterministic local retriever may
+    # attach one after the card is built; the number check still sees every word
+    # and figure the model wrote in the answer itself.
+    card.citations = []
     problems = grounding.check_card(card, facts)
     card.grounding = GroundingReport(ok=not problems, ungrounded=problems, revised=revised)
     card.source = "model"
@@ -209,7 +213,7 @@ def _no_run_card() -> AnswerCard:
     return card
 
 
-def _classify(question: str, card: AnswerCard) -> AnswerCard:
+def _classify(question: str, card: AnswerCard, scene_id: str = "") -> AnswerCard:
     """`classify_turn`, then the unsupported-capability card when it applies.
 
     One wrapper over the seven `classify_turn` call sites, so the capability card
@@ -224,7 +228,24 @@ def _classify(question: str, card: AnswerCard) -> AnswerCard:
     matched" -- which is why no new data is needed and why a question is exempt
     (an interrogative is already `question`, never `ambiguous`).
     """
-    routed = classify_turn(question, card)
+    routed = classify_turn(question, card, scene_id)
+    if routed.reference_unresolved:
+        # Never turn "the block beside the trunk road" into a whole-area draft:
+        # the named anchor is absent. Show the gap before any generic capability
+        # message; the client uses the same field to suppress the proposal gate.
+        routed = routed.model_copy(update={
+            "kind": "general",
+            "title": "I cannot resolve that named location",
+            "sentence": (
+                "The area does not hold the spatial anchor named in this request: "
+                f"{routed.reference_unresolved}. No site was substituted and no "
+                "geometry was invented."),
+            "caveats": list(routed.caveats) + [
+                "A coarse whole-area proposal would answer a different request. "
+                "Provide the anchor geometry, or remove the named-location constraint.",
+            ],
+        })
+        return routed
     if (routed.intent == "ambiguous" and routed.intent_source == "parser"
             and names_a_creation(question)):
         return unsupported_capability_card(question, routed)
@@ -232,10 +253,11 @@ def _classify(question: str, card: AnswerCard) -> AnswerCard:
 
 
 def answer(question: str, facts: dict[str, Any],
-           history: list[dict[str, str]] | None = None) -> AnswerCard:
+           history: list[dict[str, str]] | None = None,
+           scene_id: str = "") -> AnswerCard:
     """One answer, no streaming. Used by the plain POST endpoint and by tests."""
     if not facts:
-        return _classify(question, _no_run_card())
+        return _classify(question, _no_run_card(), scene_id)
     try:
         draft = _draft(facts, question, history)
     except llm.ProviderUnavailable:
@@ -243,11 +265,11 @@ def answer(question: str, facts: dict[str, Any],
         # endpoint and /chat/stream disagree on the same instruction: the stream
         # path classifies, this one did not, so "add a water reservoir in the
         # north" arrived as a result card here and a proposal there.
-        return _classify(question, template_card(facts))
+        return _classify(question, template_card(facts), scene_id)
     except llm.LLMError:
-        return _classify(question, template_card(facts))
+        return _classify(question, template_card(facts), scene_id)
     if not draft:
-        return _classify(question, template_card(facts))
+        return _classify(question, template_card(facts), scene_id)
     card = _card_from(draft, facts, revised=False)
     # One revision: name the offending numbers and ask again.
     if card.grounding and not card.grounding.ok:
@@ -263,11 +285,12 @@ def answer(question: str, facts: dict[str, Any],
     # Deterministic routing (DESIGN §2.5): the classifier runs after the card is
     # built and may only raise the intent, so a proposal-shaped instruction
     # routes to the gate even when no model answered.
-    return _classify(question, card)
+    return _classify(question, card, scene_id)
 
 
 def stream_events(question: str, facts: dict[str, Any],
-                  history: list[dict[str, str]] | None = None) -> Iterator[dict[str, Any]]:
+                  history: list[dict[str, str]] | None = None,
+                  scene_id: str = "") -> Iterator[dict[str, Any]]:
     """Yield the run as stream events: steps, deltas, grounding, answer, done.
 
     Mirrors Constellation's `StreamEvent` set (`app/schemas/stream.py`) with the
@@ -292,7 +315,7 @@ def stream_events(question: str, facts: dict[str, Any],
         # The no-run branch is the one that matters today (DESIGN R1): with no
         # model key the card is code-assembled, and only `classify_turn` can lift
         # a proposal-shaped instruction out of the default "question".
-        card = _classify(question, _no_run_card())
+        card = _classify(question, _no_run_card(), scene_id)
         yield {"event": "answer", "answer": card.model_dump()}
         yield {"event": "done", "status": "done", "ms": int((time.time() - started) * 1000)}
         return
@@ -395,6 +418,6 @@ def stream_events(question: str, facts: dict[str, Any],
     # the model draft, the template card and the unstreamed retry alike. It can
     # only raise the intent, never lower it, so the model's own classification
     # still counts when the parser recognises nothing.
-    card = _classify(question, card)
+    card = _classify(question, card, scene_id)
     yield {"event": "answer", "answer": card.model_dump()}
     yield {"event": "done", "status": "done", "ms": int((time.time() - started) * 1000)}

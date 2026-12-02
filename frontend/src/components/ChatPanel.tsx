@@ -33,7 +33,7 @@ import LLMConfigPanel from './LLMConfigPanel'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { errorMessage, serverUrl } from '@/api/client'
+import { errorMessage, http, serverUrl } from '@/api/client'
 import {
   streamChat,
   type AnswerCard,
@@ -1109,6 +1109,16 @@ function StepperView({ steps }: { steps: Step[] }) {
   )
 }
 
+/** The live retrieval flag. A failed read stays off, which is the keyless default. */
+async function namedGeometryRetrievalEnabled(): Promise<boolean> {
+  try {
+    const { data } = await http.get<{ retrievalEnabled?: boolean }>('/llm-config')
+    return Boolean(data?.retrievalEnabled)
+  } catch {
+    return false
+  }
+}
+
 export default function ChatPanel() {
   const sceneId = useSceneStore((s) => s.sceneId)
   const runResult = useSceneStore((s) => s.runResult)
@@ -1198,12 +1208,13 @@ export default function ChatPanel() {
    * `source` says which path brought us here, used only for the chat log line.
    */
   const openProposalGate = useCallback(
-    async (instruction: string, source: 'regex' | 'intent') => {
+    async (instruction: string, source: 'regex' | 'intent', reference?: string | null) => {
       if (!sceneId) return
       try {
         const r: AiPlanResult = await createAiPlan(sceneId, instruction, {
           apply: false,
           allowedTypes: allowedTypes.length > 0 ? allowedTypes : undefined,
+          reference: reference ?? undefined,
         })
         const proposals = r.proposals ?? []
         const rejected = r.rejected ?? []
@@ -1297,8 +1308,9 @@ export default function ChatPanel() {
           // "No project is active…" in the thread next to the ai-plan gate, so
           // the two are separated -- the intervention path skips the card and
           // opens the gate directly.
-          if (event.answer.intent === 'intervention' && event.answer.intent_hint) {
-            void openProposalGate(event.answer.intent_hint, 'intent')
+          if (event.answer.intent === 'intervention' && event.answer.intent_hint
+              && !event.answer.reference_unresolved) {
+            void openProposalGate(event.answer.intent_hint, 'intent', event.answer.intent_reference)
             break
           }
           setLastAnswerFrom(event.answer.source === 'template' ? 'fallback' : 'model')
@@ -1356,6 +1368,10 @@ export default function ChatPanel() {
     //      shared vocabulary (`INTENT_VOCABULARY`, pinned to the server's), so it
     //      no longer silently drops `dig`/`create`/`grow` (cause R2). Doing a
     //      full SSE first costs 2-5 s of latency the user feels.
+    //      Named-geometry retrieval is the exception: the regex gate has no
+    //      reference, so it would place over the whole area and skip a missing
+    //      anchor. With the flag on, the streamed classifier resolves the
+    //      reference and opens the same gate with it attached.
     //   2. Otherwise ask the agent. The server runs the same classifier on the
     //      card, so `intent="intervention"` now arrives even with no model
     //      configured (cause R1); the `answer` handler below reaches the same
@@ -1437,12 +1453,15 @@ export default function ChatPanel() {
     }
 
     if (looksLikeIntervention(trimmed, INTENT_VOCABULARY)) {
-      try {
-        await openProposalGate(trimmed, 'regex')
-      } finally {
-        setBusy(false)
+      const retrievalOn = await namedGeometryRetrievalEnabled()
+      if (!retrievalOn) {
+        try {
+          await openProposalGate(trimmed, 'regex')
+        } finally {
+          setBusy(false)
+        }
+        return
       }
-      return
     }
 
     const history: ChatTurn[] = messages

@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     #   json -- always send it
     #   off  -- never send it (rely on the contract in the prompt)
     llm_json_mode: str = "auto"
+    # Local, deterministic referent resolution over committed reference data.
+    # No model, embedding service or network is involved. Default off keeps the
+    # public keyless demo on its existing router and byte-identical hints.
+    llm_retrieval_enabled: bool = False
     # Comma-separated model ids tried in order when the primary one fails with a
     # retryable error (429 / 5xx) or answers with empty content. The free tiers
     # are shared pools and are rate-limited without warning, so a single model
@@ -210,6 +214,7 @@ LLM_OVERRIDE_FIELDS: tuple[str, ...] = (
     "llm_api_key",
     "llm_model",
     "llm_json_mode",
+    "llm_retrieval_enabled",
     "llm_allow_no_key",
 )
 

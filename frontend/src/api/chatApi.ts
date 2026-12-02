@@ -77,6 +77,16 @@ export interface AnswerCard {
    * what the backend emits.
    */
   intent_hint?: string | null
+  /**
+   * Code-owned named-geometry reference (e.g. "near:project:park"). Present only
+   * when the deterministic retriever resolved a held anchor; never a coordinate.
+   * Forwarded to /ai-plan, which re-resolves it before it can constrain placement.
+   */
+  intent_reference?: string | null
+  /** Named spatial anchor absent from the area; suppresses any wider-area gate. */
+  reference_unresolved?: string | null
+  /** Local reference records supporting the answer (regulatory/plan provenance). */
+  citations?: Array<Record<string, unknown>>
 }
 
 export interface ChatTurn {

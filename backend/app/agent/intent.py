@@ -30,6 +30,16 @@ from __future__ import annotations
 import re
 
 from app.agent.answer import AnswerCard
+from app.agent.retriever import (
+    # The reference namespace and relation words live in the retriever, and are
+    # re-exported here so `contracts/intent_vocabulary.json` and its drift guard
+    # read one authority. The retriever imports `ai_plan` lazily and never this
+    # module, so this top-level import cannot cycle.
+    ANCHOR_NAMESPACES,
+    RELATION_WORDS,
+    SPATIAL_RELATIONS,
+    resolve_referents,
+)
 from app.services.ai_plan import (
     EN_ALIASES,
     _mask_false_friends,
@@ -47,8 +57,12 @@ __all__ = [
     "KIND_PHRASE",
     "REGION_WORDS",
     "NOUNS",
+    "RELATION_WORDS",
+    "SPATIAL_RELATIONS",
+    "ANCHOR_NAMESPACES",
     "classify_turn",
     "parse_intervention_intent",
+    "intervention_reference",
     # The refusal path (§3.2 removal, §3B missing capability). Two predicates,
     # two generated messages, one shared helper -- see `refusal_detail`.
     "names_a_creation",
@@ -151,7 +165,14 @@ _INTERROGATIVE_RE = re.compile(
 
 
 def _is_interrogative(text: str) -> bool:
-    """True when the turn reads as a question about the run."""
+    """True when the turn reads as a question about the run.
+
+    A polite request ("Could you add a park…?") still names a verb and a noun,
+    and :func:`parse_intervention_intent` claims it before this test runs.
+    Imperatives with no question mark ("Explain…", "Summarise…", "Show me…")
+    stay ambiguous: the frozen corpus is the yardstick, and those sentences are
+    not wh-questions.
+    """
     stripped = str(text or "").strip()
     return bool(stripped.endswith("?") or _INTERROGATIVE_RE.match(stripped))
 
@@ -188,26 +209,73 @@ def _match_noun(text: str) -> tuple[str, str] | None:
     return best
 
 
-def parse_intervention_intent(question: str) -> str | None:
-    """Normalise an intervention request, or None when none is recognised.
+def _retrieved(question: str, scene_id: str = ""):
+    """Referents for a turn, or ``None`` when retrieval is switched off.
 
-    Fires only on a recognised **verb** *and* a recognised **noun**, so
-    "what changed?" (no verb) and "add a bike lane" (no proposal noun) both fall
-    through to the chat. The region is optional and defaults to the whole area,
-    because "add a water reservoir" is a complete request without one.
+    The retriever is a deterministic read of committed artefacts -- no model, no
+    clock, no network, no embedding -- so calling it here does not make routing
+    unpredictable: the same sentence still resolves the same way forever. It is
+    gated on ``llm_retrieval_enabled`` because the pinned vocabulary router and
+    the public keyless path stay byte-identical while the flag is off.
+    """
+    from app.config import settings
 
-    Returns the normalised imperative, e.g. ``"add a water reservoir in the
-    north"`` or ``"remove the road near the south"`` -- exactly the shape
-    `agent.prompts` demands of ``intent_hint``.
+    if not getattr(settings, "llm_retrieval_enabled", False):
+        return None
+    return resolve_referents(question, scene_id)
+
+
+def intervention_reference(question: str, scene_id: str = "") -> str | None:
+    """The resolved geometry reference for an intervention turn, or ``None``.
+
+    This is a **reference, not an instruction**: it names a relation over data the
+    sandbox owns (``near:project:park``, ``between:project:park+channel:0``), and
+    ``/ai-plan`` re-resolves it before it can affect placement. Carrying it in a
+    separate field rather than inside ``intent_hint`` is deliberate -- the anchor
+    names ("park", "channel") are themselves vocabulary nouns, so appending them
+    to the hint would make the instruction parse as an extra intervention kind.
     """
     text = str(question or "")
     if not text.strip() or not _VERB_RE.search(text):
         return None
+    refs = _retrieved(text, scene_id)
+    if refs is None or not refs.token:
+        return None
+    if refs.kind is None and _match_noun(text) is None:
+        return None
+    return refs.token
+
+
+def parse_intervention_intent(question: str, scene_id: str = "") -> str | None:
+    """Normalise an intervention request, or None when none is recognised.
+
+    Fires only on a recognised **verb** *and* a recognised **noun** -- or, when
+    retrieval is enabled and resolves both a kind and a held geometry, on that
+    instead, so "add an attenuation measure beside HSK Park" reaches the gate
+    rather than falling through as ambiguous. "what changed?" (no verb) and
+    "add a bike lane" (no proposal noun, no resolved referent) still fall through.
+    The region is optional and defaults to the whole area, because "add a water
+    reservoir" is a complete request without one.
+
+    Returns the normalised imperative, e.g. ``"add a water reservoir in the
+    north"`` or ``"remove the road near the south"`` -- exactly the shape
+    `agent.prompts` demands of ``intent_hint``, with no reference appended: the
+    reference travels in its own field (see :func:`intervention_reference`).
+    """
+    text = str(question or "")
+    # A question mark does not veto a verb-and-noun request. "Could you add a
+    # park?" is an intervention; classify_turn only treats the turn as a
+    # question when this function declines it.
+    if not text.strip() or not _VERB_RE.search(text):
+        return None
 
     noun = _match_noun(text)
-    if noun is None:
-        return None
-    _, kind = noun
+    kind = noun[1] if noun else None
+    if kind is None:
+        refs = _retrieved(text, scene_id)
+        if refs is None or not refs.token or refs.kind not in KIND_WORD:
+            return None
+        kind = refs.kind
 
     region_code = _match_region(text) or "all"
     region = REGION_WORDS.get(region_code, "the whole area")
@@ -217,7 +285,7 @@ def parse_intervention_intent(question: str) -> str | None:
     return f"add {KIND_PHRASE[kind]} in {region}"
 
 
-def classify_turn(question: str, card: AnswerCard) -> AnswerCard:
+def classify_turn(question: str, card: AnswerCard, scene_id: str = "") -> AnswerCard:
     """Return the card with intent/intent_hint decided by code, not only by the model.
 
     Precedence (first match wins), and the model can never *lower* the intent:
@@ -235,8 +303,15 @@ def classify_turn(question: str, card: AnswerCard) -> AnswerCard:
     `intent_source` records which rule fired, so the routing is auditable and a
     test can assert *why* a turn went where it did.
     """
-    hint = parse_intervention_intent(question)
+    hint = parse_intervention_intent(question, scene_id)
     model_says_intervention = card.intent == "intervention"
+    refs = _retrieved(question, scene_id)
+    from app.agent.retriever import citations_for
+    reference = refs.token if refs is not None and (
+        refs.kind is not None or _match_noun(question) is not None) else None
+    unresolved = (", ".join(refs.missingAnchors)
+                  if refs is not None and refs.missingAnchors else None)
+    citations = [c.__dict__ for c in citations_for(refs)] if refs is not None else []
 
     # 1. The parser recognised an intervention. It can only ever raise, so this
     #    wins whether or not the model agreed; when both fired, say so.
@@ -245,33 +320,49 @@ def classify_turn(question: str, card: AnswerCard) -> AnswerCard:
             "intent": "intervention",
             "intent_hint": card.intent_hint or hint,
             "intent_source": "both",
+            "intent_reference": reference,
+            "reference_unresolved": unresolved,
+            "citations": citations,
         })
     if hint:
         return card.model_copy(update={
             "intent": "intervention",
             "intent_hint": hint,
             "intent_source": "parser",
+            "intent_reference": reference,
+            "reference_unresolved": unresolved,
+            "citations": citations,
         })
 
-    # 2. The model decided, and the parser did not disagree. Keep its hint too.
+    # 2. The model decided, and the parser did not disagree. Keep its hint too,
+    #    but attach the reference the *code* resolved for this sentence.
     if model_says_intervention:
-        return card.model_copy(update={"intent_source": "model"})
+        return card.model_copy(update={
+            "intent_source": "model", "intent_reference": reference,
+            "reference_unresolved": unresolved, "citations": citations,
+        })
 
     # 3. A massing edit ("make it 25% taller") is a change, but not a proposal.
     if parse_massing_intent(question):
         return card.model_copy(update={
             "intent": "question", "intent_hint": None, "intent_source": "parser",
+            "intent_reference": None,
+            "citations": citations,
         })
 
     # 4. A question about the run.
     if _is_interrogative(question):
         return card.model_copy(update={
             "intent": "question", "intent_hint": None, "intent_source": "parser",
+            "intent_reference": None,
+            "citations": citations,
         })
 
     # 5. Neither clearly: let the client ask the user to disambiguate.
     return card.model_copy(update={
         "intent": "ambiguous", "intent_hint": None, "intent_source": "parser",
+        "intent_reference": None,
+        "citations": citations,
     })
 
 

@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "note": "",
+  "version": 2,
+  "note": "v2 adds the named-geometry reference vocabulary (step 1/3). The three new fields are owned by app/agent/retriever.py and pinned by test_intent_routing.py; the client copy in frontend/src/api/intentVocabulary.ts is pinned by intentVocabulary.test.ts. A reference names data the area already holds - it is never a coordinate.",
   "interventionVerbs": [
     "add",
     "place",
@@ -40,6 +40,7 @@
     "drainage": "drainage",
     "channel": "drainage",
     "swale": "drainage",
+    "bioswale": "drainage",
     "road": "road",
     "street": "road",
     "railing": "road",
@@ -75,5 +76,30 @@
     "south-east": "the south-east",
     "south-west": "the south-west",
     "all": "the whole area"
-  }
+  },
+  "spatialRelations": [
+    "inside",
+    "near",
+    "north_of",
+    "between"
+  ],
+  "relationWords": {
+    "between": "between",
+    "north of": "north_of",
+    "northern side of": "north_of",
+    "upstream of": "north_of",
+    "inside": "inside",
+    "within": "inside",
+    "footprint": "inside",
+    "near": "near",
+    "nearby": "near",
+    "beside": "near",
+    "adjacent": "near",
+    "close to": "near",
+    "along": "near"
+  },
+  "anchorNamespaces": [
+    "project",
+    "channel"
+  ]
 }

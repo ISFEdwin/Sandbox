@@ -20,6 +20,8 @@ import { useEffect, useState } from 'react'
 
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import Card from '@mui/material/Card'
 import CardActions from '@mui/material/CardActions'
 import CardContent from '@mui/material/CardContent'
@@ -35,6 +37,7 @@ interface LLMConfig {
   baseUrl: string
   model: string
   jsonMode: string
+  retrievalEnabled: boolean
   allowNoKey: boolean
 }
 
@@ -67,6 +70,7 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
   const [apiKey, setApiKey] = useState('')
   const [anthropicApiKey, setAnthropicApiKey] = useState('')
   const [anthropicModel, setAnthropicModel] = useState('')
+  const [retrievalEnabled, setRetrievalEnabled] = useState(false)
 
   const refresh = async () => {
     try {
@@ -75,6 +79,7 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
       setBaseUrl(data.baseUrl)
       setModel(data.model)
       setAnthropicModel(data.anthropicModel)
+      setRetrievalEnabled(data.retrievalEnabled)
       // Never populate key fields from the server -- they are write-only.
       setApiKey('')
       setAnthropicApiKey('')
@@ -104,6 +109,7 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
         baseUrl,
         model,
         anthropicModel,
+        retrievalEnabled,
       }
       if (apiKey) payload.apiKey = apiKey
       if (anthropicApiKey) payload.anthropicApiKey = anthropicApiKey
@@ -215,6 +221,25 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
             {...textFieldSx}
           />
 
+          <FormControlLabel
+            control={
+              <Checkbox
+                size="small"
+                checked={retrievalEnabled}
+                disabled={busy}
+                onChange={(e) => setRetrievalEnabled(e.target.checked)}
+                inputProps={{ 'aria-label': 'Named-geometry retrieval' }}
+              />
+            }
+            label={
+              <Typography sx={{ fontSize: 11.5 }}>Named-geometry retrieval</Typography>
+            }
+          />
+          <Typography sx={{ fontSize: 10.5, color: 'text.secondary', mt: -0.5 }}>
+            Place interventions against park, station and channel footprints this area
+            holds. Off keeps the whole-area scope.
+          </Typography>
+
           {notice && (
             <Typography sx={{ fontSize: 10.5, color: '#ff9d2e' }}>{notice}</Typography>
           )}
@@ -238,6 +263,7 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
               onClick={() => {
                 setNotice(null)
                 setEditing(false)
+                if (cfg) setRetrievalEnabled(cfg.retrievalEnabled)
               }}
               sx={{ fontSize: 11 }}
             >
@@ -265,6 +291,9 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
               )}
               <Typography sx={{ fontSize: 11, color: '#5cff9d' }}>
                 {info.model || '—'}
+              </Typography>
+              <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
+                Named-geometry retrieval: {cfg?.retrievalEnabled ? 'on' : 'off'}
               </Typography>
             </Stack>
           </CardContent>
