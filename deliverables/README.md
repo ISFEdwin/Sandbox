@@ -10,7 +10,6 @@ The repository's canonical status is [STATUS.md](../STATUS.md). When a claim her
 | File | What it is | Tracked |
 |---|---|---|
 | `DEEPTECH100_SUBMISSION.md` | DeepTech100+ Cohort 8 entry checklist. Deadline 29 Nov 2026. **Interim**: the submission deck is being produced separately | yes |
-| `PROMPT_criteria_fit_continue.md` | The working brief for the government criteria fit. Not a spec — the normative versions are [docs/GOVERNMENT_CRITERIA_FIT.md](../docs/GOVERNMENT_CRITERIA_FIT.md) and [docs/CODE_OF_PRACTICE.md](../docs/CODE_OF_PRACTICE.md) | yes |
 | `competition_entry_essentials.plan.md` | The competition-entry plan: which product edges the demo has to show, with each item's state | yes |
 | `Sandbox Pitch Deck (CCMF) Final.pptx` | The CCMF deck. Source for the cut below | yes |
 | `Sandbox Pitch Deck (DeepTech100+) v1.pptx` | Content base for the DeepTech100+ submission | yes |
