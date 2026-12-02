@@ -29,8 +29,8 @@ from app.config import settings
 __all__ = [
     "ANCHOR_NAMESPACES", "BETWEEN_TOLERANCE", "Citation", "GeometryReferent",
     "NEAR_RADIUS_M", "RELATION_WORDS", "SPATIAL_RELATIONS", "Referents",
-    "citations_for", "filter_sites", "resolve_geometry", "resolve_referents",
-    "satisfies_reference",
+    "citations_for", "filter_sites", "reference_refusal", "resolve_geometry",
+    "resolve_referents", "satisfies_reference",
 ]
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -528,20 +528,61 @@ def _pair_ids(token: str) -> list[str]:
     return [part for part in token.split("+") if part]
 
 
+def required_anchor_count(relation: str) -> int | None:
+    """How many anchors a relation token must name, or None when unknown.
+
+    ``between`` is a segment, so it needs both ends. Every other relation is
+    about one footprint. A different count is not a quieter reading of the
+    same request.
+    """
+    if relation == "between":
+        return 2
+    if relation in ("inside", "near", "north_of"):
+        return 1
+    return None
+
+
+def reference_refusal(token: str | None) -> str | None:
+    """Why this token cannot constrain placement, or None when it can.
+
+    A usable token names a known relation, carries exactly the anchors that
+    relation requires, and every anchor resolves to geometry this area holds.
+    A one-anchor ``between`` or a ``near`` with a spare anchor is refused:
+    treating it as a different relation would change the request.
+    """
+    if not token or ":" not in str(token):
+        return ("The named-geometry reference is not a relation token. "
+                "Nothing was substituted for it.")
+    relation, _, rest = str(token).partition(":")
+    needed = required_anchor_count(relation)
+    if needed is None:
+        return "The named-geometry reference has an unknown relation. Nothing was placed."
+    anchors = _pair_ids(rest)
+    if len(anchors) != needed:
+        label = "anchor" if needed == 1 else "anchors"
+        return (f"The named-geometry reference {relation} requires {needed} {label}. "
+                "Nothing was substituted for it.")
+    if any(resolve_geometry(anchor) is None for anchor in anchors):
+        return ("The named-geometry reference names an anchor this area does not "
+                "hold. Nothing was substituted for it.")
+    return None
+
+
 def filter_sites(token: str | None, pool: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
     """Narrow an ordered candidate pool by a reference token.
 
     Returns ``(original_index, site)`` pairs exactly as `sites_in_region` does,
     so a site keeps the `site_id` the catalogue and the gate resolve it by. An
-    unresolvable anchor, an unknown relation, or a pool with no site satisfying
-    the relation all return **empty** — the caller then refuses. Falling back to
-    the unfiltered pool is the same silent substitution the removal guard closed.
+    unresolvable anchor, an unknown relation, the wrong number of anchors, or a
+    pool with no site satisfying the relation all return **empty** — the caller
+    then refuses. Falling back to the unfiltered pool, or reading ``between`` as
+    ``near``, is the same silent substitution the removal guard closed.
     """
     if not token or ":" not in token or not pool:
         return []
-    relation, _, rest = token.partition(":")
-    if relation not in SPATIAL_RELATIONS:
+    if reference_refusal(token):
         return []
+    relation, _, rest = token.partition(":")
     anchors: list[GeometryReferent] = []
     for part in _pair_ids(rest):
         geometry = resolve_geometry(part)
@@ -562,7 +603,7 @@ def filter_sites(token: str | None, pool: list[dict[str, Any]]) -> list[tuple[in
     reference = anchors[0].centroid()
     mid_lat = reference[1]
 
-    if relation == "between" and len(anchors) >= 2:
+    if relation == "between":
         a, b = anchors[0].centroid(), anchors[1].centroid()
         span = _metres(a, b, mid_lat)
         if span <= 0:
@@ -632,13 +673,8 @@ def empty_reference_message(reference: str | None) -> str | None:
     """Why a named geometry produced no site, in the reference's own terms."""
     if not reference:
         return None
-    from app.agent.retriever import SPATIAL_RELATIONS, resolve_geometry
-    relation, _, rest = str(reference).partition(":")
-    if relation not in SPATIAL_RELATIONS:
-        return "The named-geometry reference has an unknown relation. Nothing was placed."
-    anchors = rest.split("+") if rest else []
-    if not anchors or any(resolve_geometry(a) is None for a in anchors):
-        return ("The named-geometry reference names an anchor this area does not "
-                "hold. Nothing was substituted for it.")
+    refused = reference_refusal(reference)
+    if refused:
+        return refused
     return (f"Nothing was placed for {reference}: no candidate site already derived "
             "by the engine satisfies that named geometry. Nothing was invented.")

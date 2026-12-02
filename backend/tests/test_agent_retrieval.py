@@ -200,6 +200,41 @@ def test_north_of_scope_only_keeps_sites_north_of_the_anchor() -> None:
     assert all(s["centroid"][1] > anchor_lat for _, s in eligible), eligible
 
 
+def test_a_reference_with_the_wrong_anchor_count_is_refused() -> None:
+    """A short `between` must not be read as `near`, and spare anchors are not dropped."""
+    pool = ai_plan.load_grounding().reservoir_sites
+    near = retrieval.filter_sites("near:project:park", pool)
+    assert near, "the park has a near candidate, so a misread between would not be empty"
+    malformed = (
+        "between:project:park",
+        "between:project:mtr-station+project:park+channel:0",
+        "near:project:park+project:mtr-station",
+        "inside:project:park+channel:0",
+        "north_of:project:park+project:mtr-station",
+        "inside:",
+        "near:",
+    )
+    for token in malformed:
+        assert retrieval.reference_refusal(token), token
+        assert retrieval.filter_sites(token, pool) == [], token
+    assert retrieval.reference_refusal("between:project:mtr-station+project:park") is None
+    assert retrieval.reference_refusal("near:project:park") is None
+    kept = retrieval.filter_sites("between:project:park", pool)
+    assert kept == []
+    assert [site["centroid"] for _, site in kept] != [site["centroid"] for _, site in near]
+    with _retrieval(True):
+        try:
+            ai_plan.generate_proposals(
+                "not-a-scene",
+                "add a pond between the station and the park",
+                reference="between:project:park",
+            )
+        except ai_plan.PlanGenerationError as exc:
+            assert "requires 2 anchors" in str(exc), exc
+        else:
+            raise AssertionError("a one-anchor between token was accepted")
+
+
 def test_an_unknown_relation_or_anchor_satisfies_nothing() -> None:
     g = ai_plan.load_grounding()
     site = g.reservoir_sites[0]

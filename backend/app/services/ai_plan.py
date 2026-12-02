@@ -1001,18 +1001,8 @@ def sites_in_scope(
 
 def empty_reference_message(reference: str | None, instruction: str) -> str | None:
     del instruction  # The reference names the missing data; no sentence paraphrase.
-    if not reference:
-        return None
-    from app.agent.retriever import SPATIAL_RELATIONS, resolve_geometry
-    relation, _, rest = str(reference).partition(":")
-    if relation not in SPATIAL_RELATIONS:
-        return "The named-geometry reference has an unknown relation. Nothing was placed."
-    anchors = rest.split("+") if rest else []
-    if not anchors or any(resolve_geometry(a) is None for a in anchors):
-        return ("The named-geometry reference names an anchor this area does not "
-                "hold. Nothing was substituted for it.")
-    return (f"Nothing was placed for {reference}: no candidate site already derived "
-            "by the engine satisfies that named geometry. Nothing was invented.")
+    from app.agent.retriever import empty_reference_message as named_geometry_refusal
+    return named_geometry_refusal(reference)
 
 
 def empty_region_message(
@@ -2827,15 +2817,11 @@ def generate_proposals(
     # the backstop; this is prevention, not replacement.
     grounding = load_grounding(_claimed_for_pools(scene_id, plan_ids))
     if reference and getattr(settings, "llm_retrieval_enabled", False):
-        from app.agent.retriever import SPATIAL_RELATIONS, resolve_geometry
-        relation, _, rest = str(reference).partition(":")
-        anchors = rest.split("+") if rest else []
-        if relation not in SPATIAL_RELATIONS or not anchors or any(
-                resolve_geometry(a) is None for a in anchors):
-            raise PlanGenerationError(
-                "The named-geometry reference does not resolve to geometry this "
-                "area holds. Nothing was substituted for it.")
-        grounding.reference = reference
+        from app.agent.retriever import reference_refusal
+        problem = reference_refusal(str(reference))
+        if problem:
+            raise PlanGenerationError(problem)
+        grounding.reference = str(reference)
         grounding.notes.append(
             f"named-geometry scope: {reference}; only engine-derived sites "
             "satisfying it were offered")
