@@ -32,7 +32,6 @@ from app.agent.answer import (
 from app.agent.intent import classify_turn, names_a_creation
 from app.agent.prompts import user_turn
 from app.agent.prompts.chat import system_with_contract
-from app.config import settings
 
 __all__ = ["answer", "build_facts", "stream_events"]
 # Not a style choice: reasoning models bill their thinking against the same

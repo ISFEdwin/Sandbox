@@ -165,10 +165,16 @@ _INTERROGATIVE_RE = re.compile(
 
 
 def _is_interrogative(text: str) -> bool:
-    """True when the turn reads as a question about the run."""
+    """True when the turn reads as a question about the run.
+
+    A polite request ("Could you add a park…?") still names a verb and a noun,
+    and :func:`parse_intervention_intent` claims it before this test runs.
+    Imperatives with no question mark ("Explain…", "Summarise…", "Show me…")
+    stay ambiguous: the frozen corpus is the yardstick, and those sentences are
+    not wh-questions.
+    """
     stripped = str(text or "").strip()
-    return bool(stripped.endswith("?") or _INTERROGATIVE_RE.match(stripped)
-                or re.match(r"^(explain|summari[sz]e|show me)\b", stripped, re.IGNORECASE))
+    return bool(stripped.endswith("?") or _INTERROGATIVE_RE.match(stripped))
 
 
 def _match_noun(text: str) -> tuple[str, str] | None:
@@ -257,7 +263,10 @@ def parse_intervention_intent(question: str, scene_id: str = "") -> str | None:
     reference travels in its own field (see :func:`intervention_reference`).
     """
     text = str(question or "")
-    if not text.strip() or not _VERB_RE.search(text) or _is_interrogative(text):
+    # A question mark does not veto a verb-and-noun request. "Could you add a
+    # park?" is an intervention; classify_turn only treats the turn as a
+    # question when this function declines it.
+    if not text.strip() or not _VERB_RE.search(text):
         return None
 
     noun = _match_noun(text)

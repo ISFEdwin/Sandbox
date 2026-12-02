@@ -120,6 +120,26 @@ def test_the_designs_verbs_are_all_covered() -> None:
         assert any(verb in p for p in INTERVENTION_CORPUS), verb
 
 
+def test_a_polite_add_is_still_an_intervention() -> None:
+    """A question mark does not hide a verb and a proposal noun."""
+    phrase = "Could you add a park next to the MTR station?"
+    out = classify_turn(phrase, _card())
+    assert out.intent == "intervention", (phrase, out.intent)
+    assert out.intent_hint, out.intent_hint
+
+
+def test_an_unmarked_imperative_stays_ambiguous() -> None:
+    """Explain / summarise / show-me are not wh-questions on the keyless path."""
+    for phrase in (
+        "Explain the tide assumption in this comparison.",
+        "Summarise the drainage deficit for both schemes.",
+        "Show me why the east side is sheltered.",
+    ):
+        out = classify_turn(phrase, _card())
+        assert out.intent == "ambiguous", (phrase, out.intent)
+        assert out.intent_hint is None, (phrase, out.intent_hint)
+
+
 def test_a_question_phrasing_stays_a_question() -> None:
     for phrase in QUESTION_CORPUS:
         out = classify_turn(phrase, _card())

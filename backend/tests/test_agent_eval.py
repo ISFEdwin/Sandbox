@@ -87,19 +87,21 @@ def _keyless() -> Iterator[None]:
     def _unavailable(*_args: Any, **_kwargs: Any) -> None:
         raise llm.ProviderUnavailable("evaluation: provider forced unavailable")
 
+    if original_retrieval is None and RETRIEVAL_REQUESTED:
+        raise RuntimeError("--retrieval requires Settings.llm_retrieval_enabled")
+
     cs._draft = _unavailable  # type: ignore[assignment]
     cs.template_card = lambda _facts: _card()  # type: ignore[assignment]
-    if RETRIEVAL_REQUESTED:
-        if original_retrieval is None:
-            raise RuntimeError("--retrieval requires Settings.llm_retrieval_enabled")
-        setattr(settings, "llm_retrieval_enabled", True)
+    # Both modes set the flag. A developer's .env or a persisted override must
+    # not make `mode: baseline` run the retrieval router.
+    setattr(settings, "llm_retrieval_enabled", bool(RETRIEVAL_REQUESTED))
     try:
         yield
     finally:
         cs._draft = original_draft  # type: ignore[assignment]
         cs.template_card = original_template  # type: ignore[assignment]
-        if original_retrieval is not None:
-            setattr(settings, "llm_retrieval_enabled", original_retrieval)
+        setattr(settings, "llm_retrieval_enabled",
+                False if original_retrieval is None else original_retrieval)
 
 
 def _classify(case: dict[str, Any]) -> AnswerCard:
