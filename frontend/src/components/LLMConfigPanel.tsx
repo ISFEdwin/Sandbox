@@ -109,6 +109,7 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
         baseUrl,
         model,
         anthropicModel,
+        retrievalEnabled,
       }
       if (apiKey) payload.apiKey = apiKey
       if (anthropicApiKey) payload.anthropicApiKey = anthropicApiKey
@@ -220,6 +221,25 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
             {...textFieldSx}
           />
 
+          <FormControlLabel
+            control={
+              <Checkbox
+                size="small"
+                checked={retrievalEnabled}
+                disabled={busy}
+                onChange={(e) => setRetrievalEnabled(e.target.checked)}
+                inputProps={{ 'aria-label': 'Named-geometry retrieval' }}
+              />
+            }
+            label={
+              <Typography sx={{ fontSize: 11.5 }}>Named-geometry retrieval</Typography>
+            }
+          />
+          <Typography sx={{ fontSize: 10.5, color: 'text.secondary', mt: -0.5 }}>
+            Place interventions against park, station and channel footprints this area
+            holds. Off keeps the whole-area scope.
+          </Typography>
+
           {notice && (
             <Typography sx={{ fontSize: 10.5, color: '#ff9d2e' }}>{notice}</Typography>
           )}
@@ -243,6 +263,7 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
               onClick={() => {
                 setNotice(null)
                 setEditing(false)
+                if (cfg) setRetrievalEnabled(cfg.retrievalEnabled)
               }}
               sx={{ fontSize: 11 }}
             >
@@ -270,6 +291,9 @@ export default function LLMConfigPanel({ onConfiguredChange }: Props) {
               )}
               <Typography sx={{ fontSize: 11, color: '#5cff9d' }}>
                 {info.model || '—'}
+              </Typography>
+              <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
+                Named-geometry retrieval: {cfg?.retrievalEnabled ? 'on' : 'off'}
               </Typography>
             </Stack>
           </CardContent>

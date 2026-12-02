@@ -122,6 +122,18 @@
             "pattern": "^(auto|llm|heuristic)$",
             "title": "Provider",
             "type": "string"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
           }
         },
         "required": [
@@ -1279,6 +1291,11 @@
             "default": "",
             "title": "Model",
             "type": "string"
+          },
+          "retrievalEnabled": {
+            "default": false,
+            "title": "Retrievalenabled",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1368,6 +1385,17 @@
               }
             ],
             "title": "Model"
+          },
+          "retrievalEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrievalenabled"
           }
         },
         "title": "LLMConfigUpdate",
