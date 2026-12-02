@@ -46,6 +46,7 @@ import { addOpenfoamStreamlines, type OpenfoamCollection } from './openfoamLayer
 import { addWindLod, windLevel, type WindLayerPicture } from './windLodLayer'
 import { addProposals, type ProposalLayerHandle } from './proposalLayer'
 import { useSandboxStore } from '@/state/sandboxStore'
+import { useCutawayStore } from '@/undersideReading'
 import { publishHeading } from './cameraHeading'
 import { demElevationRange, sampleDemHeight, whenDemReady } from './demProvider'
 import {
@@ -67,6 +68,7 @@ import {
   type Extent,
 } from './cameraRig'
 import { applyViewMode, boundaryColour } from './viewModes'
+import { addCutaway, setCutawayGlobe, type CutawayHandle } from './undersideLayer'
 import booleanIntersects from '@turf/boolean-intersects'
 import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson'
 import {
@@ -237,6 +239,9 @@ type OverlayKey = 'wetGrid' | 'heatmap' | 'solvedSkin' | 'wind' | 'compareDiff'
  * truth that can disagree with the first.
  */
 function layerWanted(key: OverlayKey): boolean {
+  // The cutaway is reading volumes under the ground. A drape on the surface
+  // would paint over the thing the switch just uncovered.
+  if (!useSceneStore.getState().aboveGround) return false
   if (key === 'compareDiff') return true
   return useSceneStore.getState().layers[key]
 }
@@ -415,6 +420,8 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
   const setPlanProjectLoading = useSceneStore((s) => s.setPlanProjectLoading)
   const layers = useSceneStore((s) => s.layers)
   const viewMode = useSceneStore((s) => s.viewMode)
+  const aboveGround = useSceneStore((s) => s.aboveGround)
+  const cutawayFeatures = useCutawayStore((s) => s.features)
 
   // ---- create the viewer once -------------------------------------------
   useEffect(() => {
@@ -897,7 +904,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
     return () => {
       cancelled = true
     }
-  }, [layers, terrainMeta, windDiagnosticUrl, compareDiffUrl])
+  }, [layers, terrainMeta, windDiagnosticUrl, compareDiffUrl, aboveGround])
 
   // ---- initial camera placement -----------------------------------------
   useEffect(() => {
@@ -1022,6 +1029,10 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
         return
       }
       propsHandle = handle
+      if (handle) {
+        const propsVisible = useSceneStore.getState().aboveGround && useSceneStore.getState().layers.props
+        for (const model of handle.models.values()) model.show = propsVisible
+      }
       useProps.setState({ rev: useProps.getState().rev + 1 })
     })
 
@@ -1035,9 +1046,9 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
   useEffect(() => {
     const viewer = viewerRef.current
     if (!isLive(viewer) || !propsHandle) return
-    for (const model of propsHandle.models.values()) model.show = showProps
+    for (const model of propsHandle.models.values()) model.show = showProps && aboveGround
     viewer.scene.requestRender()
-  }, [showProps])
+  }, [showProps, aboveGround])
 
   // ---- 3D Tiles real buildings (6-NW-12D textured meshes) ----------------
   useEffect(() => {
@@ -1062,7 +1073,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
       if (cancelled || !handle) return
       tilesetHandle = handle
       // While the 2.5D switch is on, the footprint overlay replaces this layer.
-      handle.tileset.show = showRealBuildings && !showMassing25d
+      handle.tileset.show = showRealBuildings && !showMassing25d && useSceneStore.getState().aboveGround
       viewer.scene.requestRender()
     })
 
@@ -1076,9 +1087,9 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
 
   useEffect(() => {
     if (!tilesetHandle) return
-    tilesetHandle.tileset.show = showRealBuildings && !showMassing25d
+    tilesetHandle.tileset.show = showRealBuildings && !showMassing25d && aboveGround
     viewerRef.current?.scene.requestRender()
-  }, [showRealBuildings, showMassing25d])
+  }, [showRealBuildings, showMassing25d, aboveGround])
 
   // ---- 3D Tiles terrain visual mesh (6-NW-12D terrain(TB)) ----------------
   // Loaded as a Primitive alongside the globe TerrainProvider.  The globe
@@ -1096,6 +1107,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
     void add3DTileset(viewer, url, { modelMatrix: hk1980ToEcefMatrix(), maximumScreenSpaceError: 24, name: 'terrain' }).then((handle) => {
       if (cancelled || !handle) return
       terrainTilesetHandle = handle
+      handle.tileset.show = useSceneStore.getState().aboveGround
       // Frame and orbit about the centre of the whole sandbox terrain, not the corner
       // or whatever the screen centre happens to hit. Re-frame now that it is known so
       // the default view is calibrated against the real tile extent.
@@ -1132,7 +1144,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
 
     void addInterventions(viewer, {
       type: 'FeatureCollection',
-      features: showInterventions ? sandboxCollection.features : [],
+      features: showInterventions && aboveGround ? sandboxCollection.features : [],
     }).then((h) => {
       // The effect may have been torn down while the GeoJSON was in flight.
       if (disposed) {
@@ -1146,7 +1158,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
       disposed = true
       handle?.dispose()
     }
-  }, [showInterventions, sandboxCollection])
+  }, [showInterventions, sandboxCollection, aboveGround])
 
   // ---- proposal draft preview (unconfirmed) -------------------------------
   //
@@ -1160,7 +1172,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
   // rebuild would tear the layer down on every unrelated re-render.
   useEffect(() => {
     const viewer = viewerRef.current
-    if (!isLive(viewer) || proposals.length === 0) return
+    if (!isLive(viewer) || proposals.length === 0 || !aboveGround) return
 
     let disposed = false
     let handle: ProposalLayerHandle | undefined
@@ -1177,7 +1189,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
       disposed = true
       handle?.dispose()
     }
-  }, [proposals])
+  }, [proposals, aboveGround])
 
   // ---- Planned-project GLB models -----------------------------------------
   // One effect for every project the scene lists, not one per hardcoded id. The
@@ -1264,6 +1276,9 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
               disableDepthTestDistance: Number.POSITIVE_INFINITY,
             },
           }) : null
+          const showModel = useSceneStore.getState().aboveGround
+          model.show = showModel
+          if (marker) marker.show = showModel
           projectModels.set(project.projectId, { model, marker })
           console.warn(`[projects] ${project.projectId} model loaded at ${lon}, ${lat}`)
         } catch (err) {
@@ -1351,6 +1366,7 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
           buildings,
           hiddenFor(selectedProjectIdsRef.current),
         )
+        footprintLayer.setShown(useSceneStore.getState().aboveGround)
         console.warn(
           `[projects] 2.5D overlay: ${footprintLayer.size} boxes, footprints for ${projectHiddenIds.size} project(s)`,
         )
@@ -1378,6 +1394,43 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
     footprintLayer?.setHiddenIds(hiddenFor(selectedProjectIds))
     viewerRef.current?.scene.requestRender()
   }, [selectedProjectIds])
+
+  // The lid. Meshes and models hide; the globe goes translucent. The camera
+  // clamp is left alone — this is not a trip under the terrain.
+  const cutawayFramed = useRef(false)
+  useEffect(() => {
+    for (const entry of projectModels.values()) {
+      entry.model.show = aboveGround
+      if (entry.marker) entry.marker.show = aboveGround
+    }
+    footprintLayer?.setShown(aboveGround)
+    if (terrainTilesetHandle) terrainTilesetHandle.tileset.show = aboveGround
+    const viewer = viewerRef.current
+    if (!isLive(viewer)) return
+    setCutawayGlobe(viewer, !aboveGround)
+    if (aboveGround) cutawayFramed.current = false
+    viewer.scene.requestRender()
+  }, [aboveGround])
+
+  useEffect(() => {
+    const viewer = viewerRef.current
+    if (!isLive(viewer) || aboveGround) return
+
+    let disposed = false
+    let handle: CutawayHandle | undefined
+    void whenDemReady().then(() => {
+      if (disposed || !isLive(viewerRef.current)) return
+      handle = addCutaway(viewerRef.current!, cutawayFeatures)
+      if (!cutawayFramed.current && cutawayFeatures.some((item) => item.buried)) {
+        handle.focus()
+        cutawayFramed.current = true
+      }
+    })
+    return () => {
+      disposed = true
+      handle?.dispose()
+    }
+  }, [aboveGround, cutawayFeatures])
 
   return <div ref={containerRef} className={className ?? 'absolute inset-0 z-0'} />
 }

@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Underside sketch — Sandbox</title>
+<style>
+  :root {
+    --bg: #05080a;
+    --panel: rgba(10, 16, 14, 0.92);
+    --line: rgba(160, 190, 175, 0.16);
+    --text: #dce8e2;
+    --muted: #7d928a;
+    --green: #5cff9d;
+    --cyan: #3fe0ff;
+    --amber: #ffb020;
+    --park: #2ea043;
+    --tank: #1f6feb;
+    --sans: "SF Pro Display", Inter, system-ui, "Segoe UI", "Helvetica Neue", sans-serif;
+    --mono: "SF Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  body {
+    min-height: 100%;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    background:
+      radial-gradient(900px 480px at 30% 20%, rgba(63, 224, 255, 0.05), transparent 60%),
+      var(--bg);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(5, 8, 10, 0.8);
+    backdrop-filter: blur(10px);
+  }
+  .brand { display: flex; flex-direction: column; gap: 2px; min-width: 240px; }
+  .brand .kicker {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
+    padding: 8px 12px 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(8, 13, 12, 0.9);
+    color: var(--text);
+    cursor: pointer;
+    font: inherit;
+  }
+  .switch:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+  .switch .name {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .switch .state {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--green);
+    min-width: 22px;
+  }
+  .switch.is-off .state { color: var(--cyan); }
+  .track {
+    width: 46px;
+    height: 26px;
+    border-radius: 999px;
+    background: #163528;
+    position: relative;
+    box-shadow: inset 0 0 0 1px rgba(92, 255, 157, 0.35);
+  }
+  .switch.is-off .track {
+    background: #0d2c33;
+    box-shadow: inset 0 0 0 1px rgba(63, 224, 255, 0.45);
+  }
+  .knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--green);
+    transition: transform 0.25s ease;
+  }
+  .switch.is-off .knob { transform: translateX(20px); background: var(--cyan); }
+  main {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    min-height: 0;
+  }
+  .stage { position: relative; min-height: 520px; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .stage-note {
+    position: absolute;
+    left: 16px;
+    bottom: 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    max-width: 420px;
+    line-height: 1.45;
+  }
+  aside {
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+    padding: 18px 18px 28px;
+    overflow: auto;
+  }
+  .label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+  h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+  .lede { margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px 6px;
+    margin-bottom: 6px;
+    background: rgba(5, 8, 10, 0.45);
+    cursor: pointer;
+  }
+  .card.is-hot { border-color: rgba(63, 224, 255, 0.55); }
+  .card header { display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: none; }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; align-self: center; }
+  .card h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+  .card .kind {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .card p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: #c5d4cc; }
+  .fig {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 3px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text);
+  }
+  .fig span { color: var(--muted); }
+  .effort {
+    margin: 0 0 12px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 92px 1fr;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+  .row b { font-weight: 600; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .caveat {
+    margin-top: 14px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .hidden-until-open { display: none; }
+  body.is-open .hidden-until-open { display: block; }
+  body.is-open .shown-when-closed { display: none; }
+  @media (max-width: 960px) {
+    main { grid-template-columns: 1fr; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    header { flex-wrap: wrap; }
+    .switch { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="kicker">Sketch only · not wired to the viewer</div>
+    <h1>Underground, with the ground switched off</h1>
+    <p>One block inside the Hung Shui Kiu / Ha Tsuen window. The app itself is unchanged.</p>
+  </div>
+  <button id="toggle" class="switch" type="button" role="switch" aria-checked="true">
+    <span class="name">Above ground</span>
+    <span class="track" aria-hidden="true"><span class="knob"></span></span>
+    <span class="state" id="state">On</span>
+  </button>
+</header>
+<main>
+  <div class="stage">
+    <canvas id="stage"></canvas>
+    <div class="stage-note" id="stage-note">
+      The ground is on. Tanks sit under the park and the podium. They are inside the block, not on this view.
+    </div>
+  </div>
+  <aside>
+    <p class="label">Reading</p>
+    <h2 class="shown-when-closed">The surface is in the way</h2>
+    <p class="lede shown-when-closed">
+      Switch the above ground off. The buildings leave with the surface, and the interventions that were added underneath stay in the box.
+    </p>
+    <div class="hidden-until-open">
+      <h2>What was added underneath</h2>
+      <p class="lede">
+        Two tanks hold water under a surface that stays as it is. The amber line points at the rest of the window.
+      </p>
+      <div class="effort">
+        <p class="label">How this block meets the window</p>
+        <div class="row"><b>Drainage</b><div>2,200 m³ under the park and 768 m³ under the podium. A comparison would set that store beside unstored runoff, in m³. This page does not run the storm.</div></div>
+        <div class="row"><b>Greenery</b><div>The park remains the surface. Burying the store does not spend that green.</div></div>
+        <div class="row"><b>Network</b><div>The alignment is drawn toward the rest of the 43.5 ha window. The model has no pipe capacity, so nothing is scored for the line.</div></div>
+      </div>
+      <article class="card" data-id="park">
+        <header>
+          <i class="swatch" style="background:#1f6feb"></i>
+          <h3>Park tank</h3>
+          <span class="kind">underground tank</span>
+        </header>
+        <div class="fig"><span>Stated depth</span><b>2.5 m</b></div>
+        <div class="fig"><span>Footprint on this sketch</span><b>40 × 22 m</b></div>
+        <div class="fig"><span>Store, sketch arithmetic</span><b>2,200 m³</b></div>
+        <p>The park stays park.</p>
+      </article>
+      <article class="card" data-id="podium">
+        <header>
+          <i class="swatch" style="background:#388bfd"></i>
+          <h3>Podium tank</h3>
+          <span class="kind">underground tank</span>
+        </header>
+        <div class="fig"><span>Stated depth</span><b>2.0 m</b></div>
+        <div class="fig"><span>Footprint on this sketch</span><b>24 × 16 m</b></div>
+        <div class="fig"><span>Store, sketch arithmetic</span><b>768 m³</b></div>
+        <p>The podium above stays.</p>
+      </article>
+      <article class="card" data-id="drain">
+        <header>
+          <i class="swatch" style="background:#e3b341"></i>
+          <h3>Drainage alignment</h3>
+          <span class="kind">under the road</span>
+        </header>
+        <div class="fig"><span>Drawn depth on this sketch</span><b>1.2 m</b></div>
+        <div class="fig"><span>Volume claimed</span><b>none</b></div>
+        <p>Shown, and not scored.</p>
+      </article>
+      <p class="caveat">
+        Broad-brush sketch. Not a statutory determination and not a drainage impact assessment.
+        Footprints are invented for this page. Depths are stated storage depths the engine already accepts.
+        Below-ground heights are drawn ×7 and lowered clear of the plan. No combined score.
+      </p>
+    </div>
+  </aside>
+</main>
+<script>
+const W = 120, D = 96;
+const Z_UNDER = 7;
+const DROP = 14;
+const LIFT = 46;
+const COS = Math.cos(Math.PI / 6);
+const SIN = Math.sin(Math.PI / 6);
+
+const buildings = [
+  { x: 10, y: 8, w: 34, d: 26, h: 32 },
+  { x: 56, y: 10, w: 28, d: 22, h: 16 },
+  { x: 78, y: 52, w: 30, d: 28, h: 22 },
+];
+const park = { x: 8, y: 50, w: 62, d: 38 };
+const road = { x: 0, y: 40, w: 120, d: 8 };
+const tanks = [
+  { id: "park", x: 16, y: 58, w: 40, d: 22, depth: 2.5, pal: pal("#7ee0ff", "#1f6feb", "#123a86") },
+  { id: "podium", x: 14, y: 12, w: 24, d: 16, depth: 2.0, pal: pal("#9ecbff", "#388bfd", "#184f9a") },
+];
+const culvert = { id: "drain", x: 4, y: 42, w: 112, d: 4, depth: 1.2, pal: pal("#f0cb6a", "#c4922a", "#7a5a12") };
+
+const MASS = pal("#c5cdc6", "#7d8780", "#4e5752");
+const PARK = pal("#46c15f", "#217a38", "#145228");
+const ROAD = pal("#aeb6bf", "#6e7680", "#454c54");
+const SOIL = pal("#2a3832", "#1a2621", "#101815");
+const SLAB = pal("#3d4b44", "#2a3530", "#1b2420");
+
+function pal(top, south, east) { return { top, south, east }; }
+
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+const toggle = document.getElementById("toggle");
+const stateEl = document.getElementById("state");
+const noteEl = document.getElementById("stage-note");
+
+let lid = 1;
+let lidTarget = 1;
+let selected = null;
+let hover = null;
+let hits = [];
+let start = performance.now();
+
+function resize() {
+  const r = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  canvas.width = Math.max(1, Math.floor(w * r));
+  canvas.height = Math.max(1, Math.floor(h * r));
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+}
+
+function frameOf(w, h, open) {
+  const under = 2.55 * Z_UNDER + DROP * open;
+  const top = 32 + LIFT * open;
+  const minX = -D * COS;
+  const maxX = W * COS;
+  const minY = 16 * SIN - top;
+  const maxY = (W + D) * SIN + under + 8;
+  const padX = 100 + open * 28;
+  const padY = 56 + open * 12;
+  const scale = Math.min((w - padX * 2) / (maxX - minX), (h - padY * 2) / (maxY - minY));
+  const ox = (w - (minX + maxX) * scale) / 2;
+  const oy = (h - (minY + maxY) * scale) / 2 + 6;
+  return { scale, ox, oy };
+}
+
+function project(x, y, z, lift, cam) {
+  const vz = (z >= 0 ? z : z * Z_UNDER) + lift;
+  return [cam.ox + (x - y) * COS * cam.scale, cam.oy + ((x + y) * SIN - vz) * cam.scale];
+}
+
+function addBox(items, spec, cam) {
+  const { x, y, w, d, z0, z1, face, alpha, lift = 0, bias = 0, id = null, stroke = null } = spec;
+  if (alpha < 0.02) return;
+  const corners = {
+    top: [[x, y, z1], [x + w, y, z1], [x + w, y + d, z1], [x, y + d, z1]],
+    south: [[x, y + d, z0], [x + w, y + d, z0], [x + w, y + d, z1], [x, y + d, z1]],
+    east: [[x + w, y, z0], [x + w, y + d, z0], [x + w, y + d, z1], [x + w, y, z1]],
+  };
+  for (const name of ["top", "south", "east"]) {
+    const pts = corners[name].map((c) => project(c[0], c[1], c[2], lift, cam));
+    const key = bias * 10000 + pts.reduce((s, p) => s + p[1], 0) / 4;
+    items.push({
+      key, pts, alpha,
+      color: face[name],
+      stroke: name === "top" ? stroke : null,
+      id: name === "top" ? id : null,
+    });
+  }
+}
+
+function polyPath(pts) {
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  ctx.closePath();
+}
+
+function drawItems(items) {
+  items.sort((a, b) => a.key - b.key);
+  for (const item of items) {
+    ctx.globalAlpha = item.alpha;
+    polyPath(item.pts);
+    ctx.fillStyle = item.color;
+    ctx.fill();
+    if (item.stroke) {
+      ctx.strokeStyle = item.stroke;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+    if (item.id) hits.push({ id: item.id, pts: item.pts });
+  }
+  ctx.globalAlpha = 1;
+}
+
+function pip(cam, x, y, z, lift, text, alpha, dx, dy) {
+  if (alpha < 0.04) return;
+  const [sx, sy] = project(x, y, z, lift, cam);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
+  const pad = 6;
+  const tw = ctx.measureText(text).width;
+  const bx = sx + dx, by = sy + dy;
+  ctx.fillStyle = "rgba(5, 8, 10, 0.82)";
+  ctx.strokeStyle = "rgba(160, 190, 175, 0.28)";
+  roundRect(bx - pad, by - 14, tw + pad * 2, 20, 5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#dce8e2";
+  ctx.fillText(text, bx, by);
+  ctx.restore();
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function strokeLoop(cam, x, y, w, d, z, color, alpha, dash) {
+  if (alpha < 0.03) return;
+  const pts = [[x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z]].map((c) => project(c[0], c[1], c[2], 0, cam));
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  polyPath(pts);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash(dash || []);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function chevrons(cam, alpha, t) {
+  if (alpha < 0.05) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = "#ffd27a";
+  ctx.lineWidth = 1.4;
+  const shift = (t * 0.012) % 8;
+  const drop = -DROP;
+  for (let i = 0; i < 8; i++) {
+    const x = 10 + i * 13 + shift;
+    if (x > 108) continue;
+    const a = project(x, 44, -0.55, drop, cam);
+    const b = project(x + 5, 44, -0.55, drop, cam);
+    const up = project(x + 2.2, 43.2, -0.2, drop, cam);
+    const dn = project(x + 2.2, 44.8, -0.9, drop, cam);
+    ctx.beginPath();
+    ctx.moveTo(up[0], up[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.lineTo(dn[0], dn[1]);
+    ctx.stroke();
+    void a;
+  }
+  ctx.restore();
+}
+
+function ruler(cam, alpha) {
+  if (alpha < 0.05) return;
+  const x = -6;
+  const marks = [
+    [0, "0 m  ground"],
+    [-1.2, "−1.2 m  alignment"],
+    [-2.0, "−2.0 m  podium tank"],
+    [-2.5, "−2.5 m  park tank"],
+  ];
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.lineWidth = 1;
+  const y = D;
+  const top = project(x, y, 0.2, 0, cam);
+  const bot = project(x, y, -2.5, -DROP, cam);
+  ctx.strokeStyle = "rgba(220, 232, 226, 0.35)";
+  ctx.beginPath();
+  ctx.moveTo(top[0], top[1]);
+  ctx.lineTo(bot[0], bot[1]);
+  ctx.stroke();
+  for (const [z, label] of marks) {
+    const p = project(x, y, z, z < 0 ? -DROP : 0, cam);
+    ctx.fillStyle = "#dce8e2";
+    ctx.fillRect(p[0] - 8, p[1] - 0.5, 8, 1);
+    ctx.fillText(label, p[0] - 12 - ctx.measureText(label).width, p[1] + 4);
+  }
+  ctx.restore();
+}
+
+function draw(now) {
+  const open = 1 - lid;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const cam = frameOf(w, h, open);
+  const t = now - start;
+  const lift = open * LIFT;
+  hits = [];
+  ctx.clearRect(0, 0, w, h);
+
+  const hot = hover || selected;
+  const items = [];
+
+  const soilA = lid * 0.96;
+  addBox(items, { x: 0, y: 0, w: W, d: D, z0: -2.55, z1: 0, face: SOIL, alpha: soilA, bias: 2 }, cam);
+  addBox(items, { x: 0, y: 0, w: W, d: D, z0: 0, z1: 0.7, face: SLAB, alpha: Math.min(1, lid + 0.15) * lid, lift, bias: 3 }, cam);
+
+  for (const b of buildings) {
+    addBox(items, {
+      x: b.x, y: b.y, w: b.w, d: b.d, z0: 0.7, z1: b.h, face: MASS,
+      alpha: lid, lift, bias: 4,
+    }, cam);
+  }
+  addBox(items, { x: park.x, y: park.y, w: park.w, d: park.d, z0: 0.7, z1: 1.15, face: PARK, alpha: lid, lift, bias: 4 }, cam);
+  addBox(items, { x: road.x, y: road.y, w: road.w, d: road.d, z0: 0.7, z1: 0.95, face: ROAD, alpha: lid, lift, bias: 4 }, cam);
+
+  for (const tank of tanks) {
+    const on = hot === tank.id;
+    addBox(items, {
+      x: tank.x, y: tank.y, w: tank.w, d: tank.d,
+      z0: -tank.depth, z1: -0.08,
+      face: tank.pal,
+      alpha: open,
+      lift: -DROP,
+      bias: 1,
+      id: tank.id,
+      stroke: on ? "#e8fbff" : "rgba(180, 230, 255, 0.35)",
+    }, cam);
+    const wave = 0.62 + 0.035 * Math.sin(t / 380 + tank.depth);
+    const waterTop = -tank.depth + tank.depth * wave;
+    addBox(items, {
+      x: tank.x + 1.4, y: tank.y + 1.4, w: tank.w - 2.8, d: tank.d - 2.8,
+      z0: -tank.depth + 0.12, z1: waterTop,
+      face: pal("rgba(160, 230, 255, 0.85)", "rgba(40, 120, 210, 0.9)", "rgba(20, 70, 150, 0.9)"),
+      alpha: open * 0.85,
+      lift: -DROP,
+      bias: 1.2,
+    }, cam);
+  }
+
+  const drainOn = hot === "drain";
+  addBox(items, {
+    x: culvert.x, y: culvert.y, w: culvert.w, d: culvert.d,
+    z0: -culvert.depth, z1: -0.08,
+    face: culvert.pal,
+    alpha: open,
+    lift: -DROP,
+    bias: 1,
+    id: "drain",
+    stroke: drainOn ? "#fff4d2" : "rgba(255, 214, 120, 0.45)",
+  }, cam);
+
+  drawItems(items);
+
+  const ghost = open;
+  strokeLoop(cam, park.x, park.y, park.w, park.d, 0.05, "#5cff9d", ghost * 0.75);
+  for (const b of buildings) strokeLoop(cam, b.x, b.y, b.w, b.d, 0.05, "rgba(220,232,226,0.7)", ghost * 0.45, [4, 4]);
+  strokeLoop(cam, 0, 0, W, D, 0.02, open > 0.5 ? "#3fe0ff" : "#ffd54f", 0.35 + open * 0.4);
+
+  chevrons(cam, open, t);
+  ruler(cam, Math.max(0, (open - 0.45) / 0.55));
+
+  const tagA = Math.max(0, (open - 0.62) / 0.38);
+  pip(cam, 58, 80, -0.15, -DROP, "Park tank  ·  2,200 m³", tagA, 18, 10);
+  pip(cam, 14, 10, -0.1, -DROP, "Podium tank  ·  768 m³", tagA, -8, -34);
+  pip(cam, 88, 43.5, -0.15, -DROP, "alignment, not scored", tagA, 4, -16);
+  pip(cam, 116, 44, -0.15, -DROP, "rest of the 43.5 ha window", tagA, 12, -8);
+}
+
+function tick(now) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  lid += (lidTarget - lid) * (reduce ? 1 : 0.12);
+  if (Math.abs(lidTarget - lid) < 0.001) lid = lidTarget;
+  draw(now);
+  requestAnimationFrame(tick);
+}
+
+function setOpen(open) {
+  lidTarget = open ? 0 : 1;
+  document.body.classList.toggle("is-open", open);
+  toggle.classList.toggle("is-off", open);
+  toggle.setAttribute("aria-checked", open ? "false" : "true");
+  stateEl.textContent = open ? "Off" : "On";
+  noteEl.textContent = open
+    ? "Above ground is off. Outlines mark what was on the surface. Heights below ground are drawn ×7 and lowered clear of the plan."
+    : "The ground is on. Tanks sit under the park and the podium. They are inside the block, not on this view.";
+}
+
+toggle.addEventListener("click", () => setOpen(lidTarget > 0.5));
+
+document.querySelectorAll(".card").forEach((card) => {
+  card.addEventListener("click", () => {
+    selected = selected === card.dataset.id ? null : card.dataset.id;
+    paintCards();
+  });
+  card.addEventListener("mouseenter", () => { hover = card.dataset.id; paintCards(); });
+  card.addEventListener("mouseleave", () => { hover = null; paintCards(); });
+});
+
+function paintCards() {
+  const id = hover || selected;
+  document.querySelectorAll(".card").forEach((card) => {
+    card.classList.toggle("is-hot", card.dataset.id === id);
+  });
+}
+
+function hit(mx, my) {
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i];
+    if (inside(mx, my, h.pts)) return h.id;
+  }
+  return null;
+}
+function inside(x, y, pts) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+canvas.addEventListener("mousemove", (e) => {
+  const r = canvas.getBoundingClientRect();
+  hover = hit(e.clientX - r.left, e.clientY - r.top);
+  canvas.style.cursor = hover ? "pointer" : "default";
+  paintCards();
+});
+canvas.addEventListener("click", (e) => {
+  const r = canvas.getBoundingClientRect();
+  const id = hit(e.clientX - r.left, e.clientY - r.top);
+  if (!id) return;
+  if (lidTarget > 0.5) setOpen(true);
+  selected = id;
+  paintCards();
+});
+
+window.addEventListener("resize", resize);
+resize();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

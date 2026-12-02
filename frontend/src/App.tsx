@@ -36,6 +36,7 @@ import GovernmentFitPanel from './components/GovernmentFitPanel'
 import ParameterCardPanel from './components/ParameterCardPanel'
 import InterventionsPanel from './components/InterventionsPanel'
 import ViewButtons from './components/ViewButtons'
+import UndersidePanel, { UndersideSwitch } from './components/UndersidePanel'
 import WindCompass from './components/WindCompass'
 import { usePlanStore } from './state/planStore'
 import { useSceneStore } from './state/sceneStore'
@@ -249,6 +250,7 @@ export default function App() {
         {/* Bottom-left: intervention legend, hidden until a plan has features.
             When the chat panel is open it shifts right of it, so it never covers
             the chat input box at the panel's bottom. */}
+        <UndersidePanel offsetLeft={chatOpen ? CHAT_WIDTH + 12 : 12} />
         <InterventionLegend offsetLeft={chatOpen ? CHAT_WIDTH + 12 : 12} />
         <WindCompass offsetLeft={chatOpen ? CHAT_WIDTH + 16 : 16} />
 
@@ -287,6 +289,7 @@ export default function App() {
                 </Typography>
               </Box>
             </Stack>
+            <UndersideSwitch />
           </Stack>
         </Box>
       </Box>

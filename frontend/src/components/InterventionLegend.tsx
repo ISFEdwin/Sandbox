@@ -43,13 +43,16 @@ const ENTRIES: LegendEntry[] = [
 
 export default function InterventionLegend({ offsetLeft = 12 }: { offsetLeft?: number }) {
   const show = useSceneStore((s) => s.layers.interventions)
+  const aboveGround = useSceneStore((s) => s.aboveGround)
   // The sandbox's placed interventions: the layer the viewer draws.
   const features = useSandboxStore((s) => s.features)
   const proposals = usePlanStore((s) => s.proposals)
 
   const showPlaced = show && features.length > 0
   const showDraft = proposals.length > 0
-  if (!showPlaced && !showDraft) return null
+  // The legend explains the blocks drawn on the ground. The cutaway hides those
+  // blocks, and leaving the legend up would name heights that are not on screen.
+  if ((!showPlaced && !showDraft) || !aboveGround) return null
 
   return (
     <Box

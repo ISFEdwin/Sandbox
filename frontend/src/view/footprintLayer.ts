@@ -40,6 +40,8 @@ export interface BuildingProps {
 export interface FootprintLayerHandle {
   readonly size: number
   setHiddenIds(ids: ReadonlySet<string>): void
+  /** Hide the whole massing while the cutaway has the ground switched off. */
+  setShown(shown: boolean): void
   destroy(): void
 }
 
@@ -52,6 +54,16 @@ export function createFootprintLayer(
   hiddenIds: ReadonlySet<string>,
 ): FootprintLayerHandle {
   const entities = new Map<string, Entity>()
+  let shown = true
+  let hidden = hiddenIds
+
+  const apply = () => {
+    for (const [entityId, entity] of entities) {
+      const baseId = entityId.includes('#') ? entityId.split('#')[0] : entityId
+      entity.show = shown && !hidden.has(baseId)
+    }
+    viewer.scene.requestRender()
+  }
 
   for (const f of buildings.features) {
     const id = f.properties?.id
@@ -85,7 +97,7 @@ export function createFootprintLayer(
       const entityId = rings.length === 1 ? id : `${id}#${i}`
       const entity = viewer.entities.add({
         id: `footprint:${entityId}`,
-        show: !hiddenIds.has(id),
+        show: shown && !hidden.has(id),
         polygon: {
           hierarchy: new PolygonHierarchy(positions),
           material: FILL,
@@ -106,13 +118,12 @@ export function createFootprintLayer(
       return entities.size
     },
     setHiddenIds(ids) {
-      for (const [entityId, entity] of entities) {
-        // MultiPolygon rings get an "#N" suffix; strip it to resolve against
-        // hiddenIds which keyed on the original feature id.
-        const baseId = entityId.includes('#') ? entityId.split('#')[0] : entityId
-        entity.show = !ids.has(baseId)
-      }
-      viewer.scene.requestRender()
+      hidden = ids
+      apply()
+    },
+    setShown(next) {
+      shown = next
+      apply()
     },
     destroy() {
       for (const entity of entities.values()) {

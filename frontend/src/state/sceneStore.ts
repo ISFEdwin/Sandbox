@@ -78,6 +78,15 @@ export interface SceneState {
    */
   viewMode: ViewMode
   /**
+   * Whether the city and the ground surface are drawn.
+   *
+   * Off is the cutaway: the meshes hide, the globe goes translucent, and the
+   * buried interventions are drawn under their footprints. The camera stays
+   * above the ground. This is a viewing choice, like `viewMode`, not a change
+   * to what a run scores.
+   */
+  aboveGround: boolean
+  /**
    * The prevailing-wind corridor currently drawn, and its optional diagnostic.
    *
    * Held here rather than in the comparison store because the viewer reads the
@@ -121,6 +130,7 @@ export interface SceneState {
   toggleLayer: (layer: keyof LayerVisibility) => void
   setLayers: (layers: Partial<LayerVisibility>) => void
   setViewMode: (mode: ViewMode) => void
+  setAboveGround: (on: boolean) => void
   setWindCorridor: (corridor: {
     type: 'LineString'
     coordinates: number[][]
@@ -175,6 +185,7 @@ export const useSceneStore = create<SceneState>((set, get) => ({
   error: null,
   layers: { ...DEFAULT_LAYERS },
   viewMode: 'tactical',
+  aboveGround: true,
   windCorridor: null,
   windDiagnosticUrl: null,
   compareDiffUrl: null,
@@ -314,6 +325,7 @@ export const useSceneStore = create<SceneState>((set, get) => ({
    * at the same moment would make the mode look like a reload.
    */
   setViewMode: (mode) => set({ viewMode: mode }),
+  setAboveGround: (aboveGround) => set({ aboveGround }),
 
   /**
    * Show the corridor a board returned, and switch the wind layer on.
