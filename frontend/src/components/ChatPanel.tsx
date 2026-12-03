@@ -29,15 +29,19 @@ import Popover from '@mui/material/Popover'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { ClaimChip, ClaimLedgerDrawer } from './ClaimLedger'
 import LLMConfigPanel from './LLMConfigPanel'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { errorMessage, http, serverUrl } from '@/api/client'
 import {
+  fetchClaimReceipt,
   streamChat,
   type AnswerCard,
   type ChatTurn,
+  type ClaimReceipt,
+  type LedgerClaim,
   type StreamEvent,
 } from '@/api/chatApi'
 import { applyAiPlan, createAiPlan, revalidateAiPlan, type AiPlanResult, type InterventionProposal } from '@/api/planApi'
@@ -202,8 +206,17 @@ function reasonOf(card: AnswerCard): string {
   return at >= 0 ? note.slice(at + 2).replace(/\.$/, '') : 'assembled from the run'
 }
 
-function CardView({ card }: { card: AnswerCard }) {
+function CardView({
+  card,
+  ledger,
+  onClaim,
+}: {
+  card: AnswerCard
+  ledger?: ClaimReceipt
+  onClaim?: (claim: LedgerClaim) => void
+}) {
   const ungrounded = card.grounding?.ungrounded ?? []
+  const claimsFor = (field: string) => (ledger?.claims ?? []).filter((c) => c.field === field)
   return (
     <Box>
       {card.eyebrow && (
@@ -233,12 +246,15 @@ function CardView({ card }: { card: AnswerCard }) {
 
       {card.stats.length > 0 && (
         <Stack spacing={0.5} sx={{ mt: 1.25 }}>
-          {card.stats.map((s) => (
+          {card.stats.map((s, i) => (
             <Stack key={s.l} direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
               <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{s.l}</Typography>
               <Box sx={{ textAlign: 'right' }}>
                 <Typography className="hud-mono" sx={{ fontSize: 11.5, color: '#5cff9d' }}>
                   {s.v}
+                  {claimsFor(`stats[${i}].v`).map((c) => (
+                    <ClaimChip key={c.id} claim={c} onClick={() => onClaim?.(c)} />
+                  ))}
                 </Typography>
                 {s.ci && (
                   <Typography className="hud-mono" sx={{ fontSize: 9, color: 'text.secondary' }}>
@@ -286,9 +302,12 @@ function CardView({ card }: { card: AnswerCard }) {
 
       {card.caveats.length > 0 && (
         <Box sx={{ mt: 1 }}>
-          {card.caveats.map((c) => (
+          {card.caveats.map((c, i) => (
             <Typography key={c} sx={{ fontSize: 10, color: 'text.secondary', lineHeight: 1.5 }}>
               · {c}
+              {claimsFor(`caveats[${i}]`).map((claim) => (
+                <ClaimChip key={claim.id} claim={claim} onClick={() => onClaim?.(claim)} />
+              ))}
             </Typography>
           ))}
         </Box>
@@ -1140,6 +1159,22 @@ export default function ChatPanel() {
   // re-announce every card on each render. This one line carries only what is new.
   const [announcement, setAnnouncement] = useState('')
   const [draft, setDraft] = useState<{ title: string | null; sentence: string | null } | null>(null)
+  // Claim ledgers, fetched by id and kept per turn. The chip is only drawn once
+  // the receipt is here, so a card never shows a verdict the reader cannot open.
+  const [ledgers, setLedgers] = useState<Record<string, ClaimReceipt>>({})
+  const [ledgerOpen, setLedgerOpen] = useState<{ id: string; claim?: string } | null>(null)
+  const requestedLedgers = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    for (const m of messages) {
+      const id = m.card?.receipt_id
+      if (!id || ledgers[id] || requestedLedgers.current.has(id)) continue
+      requestedLedgers.current.add(id)
+      void fetchClaimReceipt(id)
+        .then((receipt) => setLedgers((prev) => ({ ...prev, [id]: receipt })))
+        .catch(() => requestedLedgers.current.delete(id))
+    }
+  }, [messages, ledgers])
   const [llmConfigured, setLlmConfigured] = useState<boolean | null>(null)
   // What the most recent answer actually came from. A key being configured
   // says the model *could* answer; this says whether it *did*. On a throttled
@@ -1624,7 +1659,14 @@ export default function ChatPanel() {
             >
               {m.card ? (
                 <>
-                  <CardView card={m.card} />
+                  <CardView
+                    card={m.card}
+                    ledger={m.card.receipt_id ? ledgers[m.card.receipt_id] : undefined}
+                    onClaim={(claim) => {
+                      const id = m.card?.receipt_id
+                      if (id) setLedgerOpen({ id, claim: claim.id })
+                    }}
+                  />
                   {m.receipt && <ReceiptView receipt={m.receipt} />}
                 </>
               ) : (
@@ -1863,6 +1905,13 @@ export default function ChatPanel() {
           ENTER TO SEND · SHIFT+ENTER FOR A NEW LINE
         </Typography>
       </Box>
+      {ledgerOpen && ledgers[ledgerOpen.id] && (
+        <ClaimLedgerDrawer
+          receipt={ledgers[ledgerOpen.id]}
+          focus={ledgerOpen.claim}
+          onClose={() => setLedgerOpen(null)}
+        />
+      )}
     </Box>
   )
 }

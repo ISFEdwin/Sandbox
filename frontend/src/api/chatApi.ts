@@ -87,6 +87,62 @@ export interface AnswerCard {
   reference_unresolved?: string | null
   /** Local reference records supporting the answer (regulatory/plan provenance). */
   citations?: Array<Record<string, unknown>>
+  /**
+   * The claim ledger sealed for this turn. Code-owned and server-generated;
+   * null when the turn had no run to bind a number to.
+   */
+  receipt_id?: string | null
+}
+
+/** One claim in the ledger, bound to the artefact that supports it. */
+export interface LedgerClaim {
+  id: string
+  field: string
+  text: string
+  kind: string
+  value?: string | null
+  verdict: 'computed' | 'derived' | 'cited' | 'unsupported' | 'contradicted'
+  artefact_id?: string | null
+  span?: string | null
+}
+
+/** The support blob a claim rests on, hashed by the server. */
+export interface LedgerArtefact {
+  id: string
+  kind: string
+  sha256: string
+  version?: string | null
+  locator?: string | null
+  content: unknown
+}
+
+/** The receipt: claim → binding → verdict, sealed with its own hash. */
+export interface ClaimReceipt {
+  schema_version: number
+  turn_id: string
+  run_id?: string | null
+  created_at: string
+  artefacts: LedgerArtefact[]
+  claims: LedgerClaim[]
+  summary: Record<string, number>
+  tool_versions: Record<string, string>
+  receipt_sha256: string
+}
+
+/** `GET /api/receipts/{id}` -- one turn's ledger, as written. */
+export async function fetchClaimReceipt(id: string): Promise<ClaimReceipt> {
+  const res = await fetch(apiUrl(`/receipts/${encodeURIComponent(id)}`))
+  if (!res.ok) throw new Error(`receipt ${id}: status ${res.status}`)
+  return (await res.json()) as ClaimReceipt
+}
+
+/** `GET /api/receipts/{id}/verify` -- the same check the offline script runs. */
+export async function verifyClaimReceipt(
+  id: string,
+): Promise<{ ok: boolean; receiptId: string; failures: string[] }> {
+  const res = await fetch(apiUrl(`/receipts/${encodeURIComponent(id)}/verify`))
+  if (!res.ok) throw new Error(`receipt ${id}: status ${res.status}`)
+  return (await res.json()) as { ok: boolean; receiptId: string; failures: string[] }
 }
 
 export interface ChatTurn {
