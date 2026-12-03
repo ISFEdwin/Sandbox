@@ -156,13 +156,59 @@ function isLive(viewer: Viewer | null): viewer is Viewer {
  * first and handing over the element means the first frame that contains the
  * entity already has the real texture. `null` is a failed fetch: the caller
  * leaves the previous frame up rather than painting white.
+ *
+ * ## Why the CORS attribute is mandatory here
+ *
+ * In the split deployment the PNGs come from the API's origin, not the page's,
+ * so an `<img>` without `crossOrigin` is fetched in no-CORS mode: the image
+ * *loads*, but its pixels are marked cross-origin. Cesium then uploads it with
+ * `texImage2D`, which throws
+ *
+ *   SecurityError: The image element contains cross-origin data, and may not be
+ *   loaded
+ *
+ * and the flood sheet's `getImageData` throws "The canvas has been tainted"
+ * first. Worse, that throw aborts the overlay loop, so every overlay after the
+ * wet grid silently never loads either. With `crossOrigin = 'anonymous'` the
+ * request is a CORS request, the API's `Access-Control-Allow-Origin` lets it
+ * through, and the pixels are readable.
+ *
+ * The same URL may already be in the browser cache from the old no-CORS load,
+ * and Chrome will reuse that opaque response for a later CORS request (the
+ * cached entry has no ACAO), so the first attempt can still fail after this
+ * change ships. The retry below asks for a distinct cache key, which refetches
+ * with CORS rather than inheriting the poisoned entry.
  */
-function decodeOverlayImage(url: string): Promise<HTMLImageElement | null> {
+function withCorsCacheKey(url: string): string {
+  return `${url}${url.includes('?') ? '&' : '?'}cors=1`
+}
+
+function loadCrossOriginImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const image = new Image()
+    image.crossOrigin = 'anonymous'
     // Both keep the decode off the frame that shows it.
     image.decoding = 'sync'
     image.onload = () => {
+      // A CORS-clean load is not enough on its own: an opaque response that
+      // slipped through the cache still yields an unreadable canvas. Prove the
+      // pixels are readable here, where it can be reported as a failed layer,
+      // rather than inside Cesium's render loop or a 2D context.
+      try {
+        const probe = document.createElement('canvas')
+        probe.width = 1
+        probe.height = 1
+        const ctx = probe.getContext('2d')
+        if (!ctx) {
+          resolve(null)
+          return
+        }
+        ctx.drawImage(image, 0, 0, 1, 1)
+        ctx.getImageData(0, 0, 1, 1)
+      } catch {
+        resolve(null)
+        return
+      }
       if (typeof image.decode === 'function') {
         image.decode().then(() => resolve(image)).catch(() => resolve(image))
         return
@@ -172,6 +218,12 @@ function decodeOverlayImage(url: string): Promise<HTMLImageElement | null> {
     image.onerror = () => resolve(null)
     image.src = url
   })
+}
+
+async function decodeOverlayImage(url: string): Promise<HTMLImageElement | null> {
+  const first = await loadCrossOriginImage(url)
+  if (first) return first
+  return loadCrossOriginImage(withCorsCacheKey(url))
 }
 
 /**
@@ -187,7 +239,9 @@ function decodeOverlayImage(url: string): Promise<HTMLImageElement | null> {
  * A blur of a transparent pixel that still carries RGB bleeds that colour out
  * as a fringe.
  */
-function fluentFloodSheet(image: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+function fluentFloodSheet(
+  image: HTMLImageElement,
+): HTMLCanvasElement | HTMLImageElement | null {
   const scale = 4
   const src = document.createElement('canvas')
   src.width = image.naturalWidth || image.width
@@ -196,7 +250,15 @@ function fluentFloodSheet(image: HTMLImageElement): HTMLCanvasElement | HTMLImag
   const srcCtx = src.getContext('2d', { willReadFrequently: true })
   if (!srcCtx) return image
   srcCtx.drawImage(image, 0, 0)
-  const pixels = srcCtx.getImageData(0, 0, src.width, src.height)
+  let pixels: ImageData
+  try {
+    pixels = srcCtx.getImageData(0, 0, src.width, src.height)
+  } catch {
+    // A tainted canvas: the image arrived without usable CORS permission.
+    // Returning the image would only move the failure into Cesium's texture
+    // upload, so refuse the layer here and let the caller report it.
+    return null
+  }
   const data = pixels.data
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] === 0) {
@@ -819,6 +881,10 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
             continue
           }
           const image = key === 'wetGrid' ? fluentFloodSheet(decoded) : decoded
+          if (!image) {
+            setOverlayStatus(key, 'failed')
+            continue
+          }
           const live = viewerRef.current
           if (!isLive(live)) return
           // The store is the truth, not the closure: the user may have switched

@@ -138,6 +138,14 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5174",
     ]
 
+    #: Optional regex for origins that are not a fixed list. Vercel mints a new
+    #: preview alias per PR, and production alone leaves a preview unable to
+    #: fetch the API or a raster (the browser sees no
+    #: ``Access-Control-Allow-Origin``). ``CORSMiddleware`` echoes a matching
+    #: Origin, so this stays anchored and narrow: a wildcard is rejected with
+    #: ``allow_credentials=True``. Empty means "no extra origins".
+    cors_origin_regex: str = ""
+
     @field_validator("data_dir", mode="after")
     @classmethod
     def _anchor_data_dir(cls, v: Path) -> Path:
