@@ -1,0 +1,83 @@
+{
+  "artefacts": [
+    {
+      "content": {
+        "applied": [],
+        "baseline": {
+          "heatBlendedMean": 31.4,
+          "unstoredM3": 1155243.83,
+          "wetAreaHa": 12.9
+        },
+        "data": {
+          "interventionsSkipped": 0,
+          "landCoverSource": "esa-worldcover",
+          "lstAvailable": false,
+          "reason": null,
+          "sanityCheckIds": [],
+          "sanityChecksFailed": 0,
+          "terrainSource": "open3dhk-tiles"
+        },
+        "delta": {
+          "heatBlendedMean": -0.15,
+          "unstoredM3": -77494.29,
+          "wetAreaHa": -0.4
+        },
+        "inputs": {
+          "rainfallMm": 50
+        },
+        "ratios": {
+          "unstoredOverRunoff": 0.952381
+        },
+        "scenario": {
+          "heatBlendedMean": 31.25,
+          "unstoredM3": 1077749.54,
+          "wetAreaHa": 12.5
+        },
+        "skipped": []
+      },
+      "id": "manifest:run-fixture",
+      "kind": "run_manifest",
+      "locator": "build_facts(run)",
+      "sha256": "b33e65052cab2c7e905e3c79e96a1b7b688449f0165c7f67faa6b0297e3966c9",
+      "version": "run-fixture"
+    }
+  ],
+  "claims": [
+    {
+      "artefact_id": "manifest:run-fixture",
+      "field": "sentence",
+      "id": "c1",
+      "kind": "number",
+      "rule": null,
+      "span": "$.inputs.rainfallMm",
+      "text": "At 50 mm of rain, 1.08 million m³ of runoff is not stored",
+      "value": "50",
+      "verdict": "computed"
+    },
+    {
+      "artefact_id": "manifest:run-fixture",
+      "field": "sentence",
+      "id": "c2",
+      "kind": "number",
+      "rule": null,
+      "span": "$.scenario.unstoredM3",
+      "text": "At 50 mm of rain, 1.08 million m³ of runoff is not stored",
+      "value": "1.08",
+      "verdict": "computed"
+    }
+  ],
+  "created_at": "2026-12-03T07:33:06.705470Z",
+  "receipt_sha256": "df1dd70d8e7f674c783eb7b1699e9fd60de611a69cb11688d18715efebad561e",
+  "run_id": "run-fixture",
+  "schema_version": 1,
+  "summary": {
+    "computed": 2
+  },
+  "tool_versions": {
+    "app": "sandbox-api",
+    "card_source": "model",
+    "fixture": "clean",
+    "revised": "False"
+  },
+  "turn_id": "rcpt-fixture-clean"
+}
