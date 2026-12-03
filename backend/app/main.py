@@ -19,7 +19,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import FileResponse, Response
+from starlette.staticfiles import NotModifiedResponse
+from starlette.types import Scope
 
 from app.config import settings
 from app.routers import (
@@ -137,13 +141,39 @@ def jsonable_errors(errors: list[dict]) -> list[dict]:
 # Static overlays
 # --------------------------------------------------------------------------- #
 
+class CachedModelFiles(StaticFiles):
+    """The city meshes do not change between test restarts.
+
+    The binaries are the ~300 MB. They can sit in the browser cache. The
+    tileset index is small and is rechecked, so a replaced index is noticed
+    without fetching every mesh again. Run rasters are a different mount and
+    stay uncached, because a run replaces them.
+    """
+
+    def file_response(
+        self,
+        full_path,
+        stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> Response:
+        response = FileResponse(full_path, status_code=status_code, stat_result=stat_result)
+        if str(full_path).lower().endswith(".json"):
+            response.headers["Cache-Control"] = "public, max-age=60, must-revalidate"
+        else:
+            response.headers["Cache-Control"] = "public, max-age=604800"
+        if self.is_not_modified(response.headers, Headers(scope=scope)):
+            return NotModifiedResponse(response.headers)
+        return response
+
+
 settings.ensure_dirs()
 # Mount /static/model before /static: Starlette matches mounts in registration
 # order and /static would otherwise greedily consume /static/model/* paths.
 if settings.model_dir.exists():
     app.mount(
         "/static/model",
-        StaticFiles(directory=str(settings.model_dir)),
+        CachedModelFiles(directory=str(settings.model_dir)),
         name="static-model",
     )
 app.mount(
