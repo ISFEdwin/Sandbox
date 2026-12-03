@@ -21,7 +21,7 @@ import json
 import time
 from typing import Any, Iterator
 
-from app.agent import grounding, llm
+from app.agent import claims, grounding, llm
 from app.agent.answer import (
     SLIM_SCHEMA as ANSWER_SCHEMA,
     AnswerCard,
@@ -32,6 +32,7 @@ from app.agent.answer import (
 from app.agent.intent import classify_turn, names_a_creation
 from app.agent.prompts import user_turn
 from app.agent.prompts.chat import system_with_contract
+from app.config import settings
 
 __all__ = ["answer", "build_facts", "stream_events"]
 # Not a style choice: reasoning models bill their thinking against the same
@@ -93,6 +94,58 @@ def build_facts(run_result: dict[str, Any] | None) -> dict[str, Any]:
             "reason": run_result.get("explanationNote"),
         },
     }
+
+
+def _catalogue_entries() -> list[dict[str, Any]]:
+    """Project names the data holds, for the ledger's "wrong intervention" check.
+
+    The run manifest says which projects were applied; the catalogue says which
+    projects exist. A name in both but *not* in this run's applied list is a
+    contradiction, and that is the claim a number check cannot see.
+    """
+    rows: list[dict[str, Any]] = []
+    for path in sorted((settings.data_dir / "projects").glob("*.json")):
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict) and doc.get("name"):
+            rows.append({"id": doc.get("id"), "name": str(doc["name"])})
+    return rows
+
+
+def _tool_versions() -> dict[str, str]:
+    import platform
+
+    import pydantic
+
+    return {
+        "app": "sandbox-api",
+        "ledger": str(claims.SCHEMA_VERSION),
+        "pydantic": pydantic.VERSION,
+        "python": platform.python_version(),
+    }
+
+
+def _attach_receipt(card: AnswerCard, facts: dict[str, Any], run_id: str | None) -> AnswerCard:
+    """Seal this turn's claim ledger, and never let it take the chat down.
+
+    Only a turn with a run gets a receipt. Without a run there is no manifest to
+    bind a number to, so the honest id is None rather than a receipt that would
+    have to call every figure unsupported.
+    """
+    if not run_id:
+        return card
+    turn_id = claims.new_turn_id()
+    try:
+        receipt = claims.build_ledger(
+            card, facts, turn_id=turn_id, run_id=str(run_id),
+            catalogue=_catalogue_entries(), tool_versions=_tool_versions(),
+        )
+        claims.write_receipt(receipt, settings.data_dir)
+    except Exception:  # noqa: BLE001 -- an answer must survive a disk problem
+        return card
+    return card.model_copy(update={"receipt_id": turn_id})
 
 
 def _history_messages(history: list[dict[str, str]] | None) -> list[llm.Message]:
@@ -254,10 +307,14 @@ def _classify(question: str, card: AnswerCard, scene_id: str = "") -> AnswerCard
 
 def answer(question: str, facts: dict[str, Any],
            history: list[dict[str, str]] | None = None,
-           scene_id: str = "") -> AnswerCard:
+           scene_id: str = "",
+           run_id: str | None = None) -> AnswerCard:
     """One answer, no streaming. Used by the plain POST endpoint and by tests."""
+    def finish(card: AnswerCard) -> AnswerCard:
+        return _attach_receipt(card, facts, run_id)
+
     if not facts:
-        return _classify(question, _no_run_card(), scene_id)
+        return finish(_classify(question, _no_run_card(), scene_id))
     try:
         draft = _draft(facts, question, history)
     except llm.ProviderUnavailable:
@@ -265,11 +322,11 @@ def answer(question: str, facts: dict[str, Any],
         # endpoint and /chat/stream disagree on the same instruction: the stream
         # path classifies, this one did not, so "add a water reservoir in the
         # north" arrived as a result card here and a proposal there.
-        return _classify(question, template_card(facts), scene_id)
+        return finish(_classify(question, template_card(facts), scene_id))
     except llm.LLMError:
-        return _classify(question, template_card(facts), scene_id)
+        return finish(_classify(question, template_card(facts), scene_id))
     if not draft:
-        return _classify(question, template_card(facts), scene_id)
+        return finish(_classify(question, template_card(facts), scene_id))
     card = _card_from(draft, facts, revised=False)
     # One revision: name the offending numbers and ask again.
     if card.grounding and not card.grounding.ok:
@@ -285,12 +342,13 @@ def answer(question: str, facts: dict[str, Any],
     # Deterministic routing (DESIGN §2.5): the classifier runs after the card is
     # built and may only raise the intent, so a proposal-shaped instruction
     # routes to the gate even when no model answered.
-    return _classify(question, card, scene_id)
+    return finish(_classify(question, card, scene_id))
 
 
 def stream_events(question: str, facts: dict[str, Any],
                   history: list[dict[str, str]] | None = None,
-                  scene_id: str = "") -> Iterator[dict[str, Any]]:
+                  scene_id: str = "",
+                  run_id: str | None = None) -> Iterator[dict[str, Any]]:
     """Yield the run as stream events: steps, deltas, grounding, answer, done.
 
     Mirrors Constellation's `StreamEvent` set (`app/schemas/stream.py`) with the
@@ -315,7 +373,7 @@ def stream_events(question: str, facts: dict[str, Any],
         # The no-run branch is the one that matters today (DESIGN R1): with no
         # model key the card is code-assembled, and only `classify_turn` can lift
         # a proposal-shaped instruction out of the default "question".
-        card = _classify(question, _no_run_card(), scene_id)
+        card = _attach_receipt(_classify(question, _no_run_card(), scene_id), facts, run_id)
         yield {"event": "answer", "answer": card.model_dump()}
         yield {"event": "done", "status": "done", "ms": int((time.time() - started) * 1000)}
         return
@@ -418,6 +476,6 @@ def stream_events(question: str, facts: dict[str, Any],
     # the model draft, the template card and the unstreamed retry alike. It can
     # only raise the intent, never lower it, so the model's own classification
     # still counts when the parser recognises nothing.
-    card = _classify(question, card, scene_id)
+    card = _attach_receipt(_classify(question, card, scene_id), facts, run_id)
     yield {"event": "answer", "answer": card.model_dump()}
     yield {"event": "done", "status": "done", "ms": int((time.time() - started) * 1000)}

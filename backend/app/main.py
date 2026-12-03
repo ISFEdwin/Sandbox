@@ -30,6 +30,7 @@ from app.routers import (
     llm_config,
     massing,
     plans,
+    receipts,
     revalidate,
     sandbox,
     scenes,
@@ -67,6 +68,7 @@ app.include_router(scenes.router, prefix="/api")
 app.include_router(plans.router, prefix="/api")
 app.include_router(terrain.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
+app.include_router(receipts.router, prefix="/api")
 app.include_router(citymodel.router, prefix="/api")
 app.include_router(llm_config.router, prefix="/api")
 app.include_router(sandbox.router, prefix="/api")

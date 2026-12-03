@@ -109,6 +109,10 @@ backend/data/interventions/*
 # operator typed into the panel, so it is never committed.
 backend/data/llm_config.json
 
+# Claim-ledger receipts: one per chat turn, runtime artefacts like the rasters.
+# The committed fixtures in backend/tests/corpus/receipts/ are the test corpus.
+backend/data/receipts/
+
 # Agent memory, not project source
 .workbuddy/
 

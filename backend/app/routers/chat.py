@@ -25,13 +25,16 @@ router = APIRouter(prefix="/scenes/{scene_id}", tags=["chat"])
 def chat(scene_id: str, body: ChatRequest) -> dict:
     """The answer card, complete. Use the stream route when you want the steps."""
     facts = chat_service.build_facts(body.run)
+    # The client sends the run it is asking about, so the receipt can name it.
+    # A turn with no run gets no receipt: there is no manifest to bind to.
+    run_id = (body.run or {}).get("runId") if body.run else None
     try:
-        card = chat_service.answer(body.question, facts, body.history, scene_id)
+        card = chat_service.answer(body.question, facts, body.history, scene_id, run_id=run_id)
     except Exception as exc:  # a model must never take the endpoint down
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=f"chat failed: {exc}"
         ) from exc
-    return {"sceneId": scene_id, "answer": card.model_dump()}
+    return {"sceneId": scene_id, "answer": card.model_dump(), "receiptId": card.receipt_id}
 
 
 @router.post("/chat/stream", summary="Answer one question, streaming the steps")
@@ -44,10 +47,13 @@ def chat_stream(scene_id: str, body: ChatRequest):
     from fastapi.responses import StreamingResponse
 
     facts = chat_service.build_facts(body.run)
+    run_id = (body.run or {}).get("runId") if body.run else None
 
     def generate():
         try:
-            for event in chat_service.stream_events(body.question, facts, body.history, scene_id):
+            for event in chat_service.stream_events(
+                body.question, facts, body.history, scene_id, run_id=run_id
+            ):
                 yield f"event: {event['event']}\ndata: {json.dumps(event)}\n\n"
         except Exception as exc:  # keep the stream well-formed even on a hard failure
             yield f"event: error\ndata: {json.dumps({'event': 'error', 'message': str(exc), 'recoverable': False})}\n\n"

@@ -120,6 +120,13 @@ class AnswerCard(BaseModel):
         "model", description="Whether a model wrote this or code assembled it."
     )
     grounding: GroundingReport | None = Field(None, description="Number check; None for template cards.")
+    # Code-owned, not a channel for model prose: the server seals this turn's
+    # claim ledger after the card is classified and stamps its id here. None
+    # means no receipt was written -- a turn with no run has nothing to trace.
+    receipt_id: str | None = Field(
+        None,
+        description="Claim ledger receipt for this turn, when one was sealed. Code-owned.",
+    )
     # Plan v2 §4: the LLM classifies whether the user wants to change the scene
     # or to ask about it, so the frontend no longer guesses from a 12-verb regex.
     # `question` is the safe default; a parser/template response leaves it there

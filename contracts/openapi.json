@@ -262,6 +262,69 @@
         "title": "AnsweredQuestion",
         "type": "object"
       },
+      "Artefact": {
+        "description": "Something a claim can rest on, with its own hash.\n\n`content` is the exact support blob, not a pointer: a receipt that only\nnamed a file would be verifiable only on the machine that still holds that\nfile at that version. Storing the blob is what makes the re-check offline.",
+        "properties": {
+          "content": {
+            "description": "The support blob itself, canonicalised for hashing.",
+            "title": "Content"
+          },
+          "id": {
+            "description": "Stable id, e.g. 'manifest:run_7f3a', 'doc:data/reference/regulatory_duties.json'.",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What kind of thing this is.",
+            "enum": [
+              "run_manifest",
+              "dataset",
+              "document",
+              "geometry",
+              "computation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "locator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where inside the artefact the support sits.",
+            "title": "Locator"
+          },
+          "sha256": {
+            "description": "sha256 of the canonical JSON of `content`.",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dataset, manifest or document version.",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "sha256",
+          "content"
+        ],
+        "title": "Artefact",
+        "type": "object"
+      },
       "ChatRequest": {
         "description": "One question, with the run it is about and the turns before it.\n\nThe run is sent by the client rather than looked up, because a run is not\npersisted: it is recomputed on demand and lives in the browser's store. The\nclient already has it, and re-deriving it server-side would mean storing\nrun state this app deliberately does not keep (ADR-024: slider values are\nper-run inputs, never persisted onto the scene).",
         "properties": {
@@ -300,6 +363,108 @@
           "question"
         ],
         "title": "ChatRequest",
+        "type": "object"
+      },
+      "Claim": {
+        "description": "One atomic assertion, its verdict, and the support it rests on.",
+        "properties": {
+          "artefact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The artefact that supports, or contradicts, this claim.",
+            "title": "Artefact Id"
+          },
+          "field": {
+            "description": "Where it was written, e.g. 'stats[0].v'.",
+            "title": "Field",
+            "type": "string"
+          },
+          "id": {
+            "default": "",
+            "description": "Turn-local id, 'c1', 'c2', ...",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The sort of assertion.",
+            "enum": [
+              "number",
+              "name",
+              "date",
+              "threshold",
+              "citation",
+              "capability"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The binding rule, when it is narrower than 'the number is in the artefact'. 'abs-at-scale' marks a code-assembled card that writes a signed delta as a magnitude; the verifier applies the same rule.",
+            "title": "Rule"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The quoted support inside the artefact.",
+            "title": "Span"
+          },
+          "text": {
+            "description": "The sentence or fragment as written.",
+            "title": "Text",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The normalised value re-checked by the verifier.",
+            "title": "Value"
+          },
+          "verdict": {
+            "description": "computed, derived, cited, unsupported or contradicted.",
+            "enum": [
+              "computed",
+              "derived",
+              "cited",
+              "unsupported",
+              "contradicted"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "text",
+          "kind",
+          "verdict"
+        ],
+        "title": "Claim",
         "type": "object"
       },
       "DeclarationIntake": {
@@ -2499,6 +2664,81 @@
         "title": "ProposalSize",
         "type": "object"
       },
+      "Receipt": {
+        "description": "One turn, sealed. Written as DATA_DIR/receipts/<turn_id>.json.",
+        "properties": {
+          "artefacts": {
+            "items": {
+              "$ref": "#/components/schemas/Artefact"
+            },
+            "title": "Artefacts",
+            "type": "array"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "title": "Claims",
+            "type": "array"
+          },
+          "created_at": {
+            "description": "When the receipt was sealed, UTC.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "receipt_sha256": {
+            "default": "",
+            "description": "sha256 of this receipt without this field.",
+            "title": "Receipt Sha256",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run the card explained, when there was one.",
+            "title": "Run Id"
+          },
+          "schema_version": {
+            "default": 1,
+            "description": "Ledger schema version.",
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Verdict counts.",
+            "title": "Summary",
+            "type": "object"
+          },
+          "tool_versions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Tool Versions",
+            "type": "object"
+          },
+          "turn_id": {
+            "description": "Also the filename, and the id the API accepts.",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "created_at"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      },
       "RevalidateRequest": {
         "additionalProperties": false,
         "description": "The proposals as the client currently holds them, plus any answers.\n\n``instruction`` is carried for the audit trail the response echoes; it does\nnot re-drive the model, so a revalidate cannot change which provider was\nused or what it proposed.",
@@ -3611,6 +3851,35 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VerifyResponse": {
+        "description": "The outcome of re-checking a stored receipt, with every mismatch named.",
+        "properties": {
+          "failures": {
+            "description": "One line per mismatch, each naming the artefact or claim at fault.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "ok": {
+            "description": "True when the receipt is internally consistent.",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "receiptId": {
+            "description": "The receipt that was checked.",
+            "title": "Receiptid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "receiptId"
+        ],
+        "title": "VerifyResponse",
+        "type": "object"
       }
     }
   },
@@ -3953,6 +4222,90 @@
         "summary": "Delete Intervention",
         "tags": [
           "plans"
+        ]
+      }
+    },
+    "/api/receipts/{receipt_id}": {
+      "get": {
+        "operationId": "get_receipt_api_receipts__receipt_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "title": "Receipt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read one turn's claim ledger",
+        "tags": [
+          "receipts"
+        ]
+      }
+    },
+    "/api/receipts/{receipt_id}/verify": {
+      "get": {
+        "operationId": "verify_api_receipts__receipt_id__verify_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "title": "Receipt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Re-check a receipt with no model, no key and no network",
+        "tags": [
+          "receipts"
         ]
       }
     },
