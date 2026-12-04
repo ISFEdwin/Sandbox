@@ -37,6 +37,11 @@ LOCATION="${LOCATION:-italynorth}"
 SKU="${SKU:-B1}"
 PYTHON_VERSION="${PYTHON_VERSION:-3.13}"
 FRONTEND_ORIGIN="${FRONTEND_ORIGIN:-https://sandbox-azure-five.vercel.app}"
+# Every PR gets its own Vercel preview alias under the project name. The
+# production origin alone leaves those previews unable to fetch the API or a
+# raster, because neither carries their Origin in CORS_ORIGINS. Anchored to the
+# project prefix and the vercel.app domain -- not a wildcard.
+FRONTEND_ORIGIN_REGEX="${FRONTEND_ORIGIN_REGEX:-^https://sandbox-azure[a-z0-9-]*\\.vercel\\.app$}"
 SKIP_ASSETS="${SKIP_ASSETS:-0}"
 DRY_RUN="${DRY_RUN:-0}"
 
@@ -188,6 +193,7 @@ az webapp config appsettings set \
     DATA_DIR=/home/data \
     MODEL_DIR=/home/model \
     CORS_ORIGINS="[\"${FRONTEND_ORIGIN}\"]" \
+    CORS_ORIGIN_REGEX="${FRONTEND_ORIGIN_REGEX}" \
     ANTHROPIC_API_KEY= \
     LLM_BASE_URL= \
     LLM_API_KEY= \

@@ -77,12 +77,26 @@ export function decodeTerrainRgb(url: string): Promise<DecodedDem> {
     const image = new Image()
     // Same-origin in production; via the dev proxy in development.
     image.crossOrigin = 'anonymous'
-    image.onload = () => {
+    // The decode runs inside an event handler, so a throw there would not
+    // reject the promise: it becomes an uncaught error and every waiter on
+    // `whenDemReady()` hangs forever. A tainted canvas (an image served
+    // without usable CORS) is exactly that case, and it used to leave the
+    // loading screen up with no error to point at. Route it through `reject`.
+    const settle = (decode: () => void) => {
+      try {
+        decode()
+      } catch (err) {
+        signalReady()
+        reject(err)
+      }
+    }
+    image.onload = () => settle(() => {
       const canvas = document.createElement('canvas')
       canvas.width = image.width
       canvas.height = image.height
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
       if (!ctx) {
+        signalReady()
         reject(new Error('2d canvas context unavailable for DEM decode'))
         return
       }
@@ -112,7 +126,7 @@ export function decodeTerrainRgb(url: string): Promise<DecodedDem> {
       }
       raster = decoded
       resolve(decoded)
-    }
+    })
     image.onerror = () => {
       // Released as well as rejected: a caller waiting to ground its geometry must
       // not hang on a scene whose DEM will never arrive. It gets "no ground", which
