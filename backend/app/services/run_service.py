@@ -73,6 +73,7 @@ from make_wetgrid import (  # noqa: E402
 from _overlay_common import HEAT_INDEX, LAND_CLASSES  # noqa: E402
 from hydrology import fill_and_spill  # noqa: E402
 from app.services.temperature_field import (  # noqa: E402
+    METRIC_DECLARATION,
     SURFACE_TO_AIR_OFFSET_C,
     load_observed_lst,
     temperature_field,
@@ -847,6 +848,10 @@ def run_scenario(scene_id: str, rainfall_mm: float, temperature_c: float,
                 "rendered as deviation from the site mean. Air temperature is "
                 f"estimated as surface minus {SURFACE_TO_AIR_OFFSET_C:.0f} C."
             ),
+            # What the number is and is not, so a skin temperature is never read
+            # as a comfort index. Carried here as well as on the field because
+            # this block is what the panel and the run card quote.
+            "metricDeclaration": METRIC_DECLARATION,
             # Where the scenario moved the field. The site mean is pinned to the
             # slider by construction, so this is the only place a project's shade
             # and wind effect is visible.
