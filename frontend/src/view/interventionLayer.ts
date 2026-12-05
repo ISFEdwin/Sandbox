@@ -7,15 +7,20 @@
  * principle 2).
  */
 import {
+  Cartesian3,
+  Cartographic,
   Color,
   ColorMaterialProperty,
   ConstantProperty,
+  Entity,
   GeoJsonDataSource,
   HeightReference,
+  Math as CesiumMath,
   type Viewer,
 } from 'cesium'
 
 import type { FeatureCollection } from '@/api/types'
+import { sampleDemHeightClamped, whenDemReady } from './demProvider'
 
 /**
  * Attach a FeatureCollection to a viewer. Returns a disposer.
@@ -61,7 +66,10 @@ export async function addInterventions(
     return EMPTY_HANDLE
   }
 
-  applyStyle(dataSource)
+  // The DEM decode and the GeoJSON load are independent; wait for the raster so
+  // every extrusion sits on sampled ground instead of ellipsoid zero.
+  await whenDemReady()
+  applyStyle(dataSource, sampleDemHeightClamped)
 
   if (viewer.isDestroyed()) return EMPTY_HANDLE
   await viewer.dataSources.add(dataSource)
@@ -116,7 +124,10 @@ interface StyleSpec {
  * differs only in the transform applied to `style` beforehand, never in how a
  * style becomes a Cesium material.
  */
-export function applyStyle(dataSource: GeoJsonDataSource): void {
+export function applyStyle(
+  dataSource: GeoJsonDataSource,
+  sampleHeight: (lon: number, lat: number) => number | null = sampleDemHeightClamped,
+): void {
   for (const entity of dataSource.entities.values) {
     const style = entity.properties?.style?.getValue() as StyleSpec | undefined
     if (!style) continue
@@ -145,11 +156,16 @@ export function applyStyle(dataSource: GeoJsonDataSource): void {
 
     // Extrusion is set from absolute metres, so the polygon must NOT also be
     // clamped to ground -- otherwise the two offsets compound and the block
-    // floats. Polygons without an extrusion height stay clamped.
-    const height = style.extrusionHeight
+    // floats. The base is sampled from the DEM at the footprint ring so the
+    // block sits on real ground (sampled minimum, like footprintLayer) rather
+    // than at ellipsoid zero, where it would be buried under the 3-17 m site.
+    // Polygons without an extrusion height stay clamped.
+    const extrusion = style.extrusionHeight
     if (entity.polygon) {
-      if (height) {
-        entity.polygon.extrudedHeight = new ConstantProperty(height)
+      if (extrusion) {
+        const base = baseHeight(entity, sampleHeight)
+        entity.polygon.height = new ConstantProperty(base)
+        entity.polygon.extrudedHeight = new ConstantProperty(base + extrusion)
         entity.polygon.heightReference = new ConstantProperty(
           HeightReference.NONE,
         )
@@ -160,4 +176,31 @@ export function applyStyle(dataSource: GeoJsonDataSource): void {
       }
     }
   }
+}
+
+/** Ground height at a polygon's outer ring: the sampled minimum, or 0 when the
+ * DEM is not available or the entity carries no ring. Matches footprintLayer's
+ * rule (min over vertices, clamped at the DEM edge) so sloped sites keep their
+ * uphill corner at ground level. */
+function baseHeight(
+  entity: Entity,
+  sampleHeight: (lon: number, lat: number) => number | null,
+): number {
+  const hierarchy = entity.polygon?.hierarchy?.getValue()
+  const positions = hierarchy?.positions as Iterable<Cartesian3> | undefined
+  if (!positions) return 0
+  let base = Number.POSITIVE_INFINITY
+  let any = false
+  for (const p of positions) {
+    const carto = Cartographic.fromCartesian(p)
+    const z = sampleHeight(
+      CesiumMath.toDegrees(carto.longitude),
+      CesiumMath.toDegrees(carto.latitude),
+    )
+    if (z !== null) {
+      any = true
+      if (z < base) base = z
+    }
+  }
+  return any ? base : 0
 }

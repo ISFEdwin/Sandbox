@@ -36,6 +36,7 @@ import {
 
 import type { InterventionProposal } from '@/api/planApi'
 import { applyStyle } from './interventionLayer'
+import { sampleDemHeightClamped, whenDemReady } from './demProvider'
 
 export interface ProposalLayerHandle {
   dispose: () => void
@@ -153,7 +154,10 @@ export async function addProposals(
     return EMPTY_HANDLE
   }
 
-  applyStyle(dataSource)
+  // Wait for the terrain raster so draft blocks sit on sampled ground like the
+  // confirmed twin, not at ellipsoid zero.
+  await whenDemReady()
+  applyStyle(dataSource, sampleDemHeightClamped)
   addDashedOutline(dataSource)
 
   if (viewer.isDestroyed()) return EMPTY_HANDLE

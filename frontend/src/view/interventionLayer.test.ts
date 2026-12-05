@@ -17,7 +17,7 @@
  * requesting a frame -- needs a real GL context and is covered by
  * `verify-3d.mjs` against a live render.
  */
-import { Color, HeightReference } from 'cesium'
+import { Cartesian3, Color, HeightReference } from 'cesium'
 import { describe, expect, it } from 'vitest'
 
 import { applyStyle } from './interventionLayer'
@@ -129,5 +129,36 @@ describe('applyStyle', () => {
     expect(
       (entity.polygon.heightReference as { getValue: () => unknown }).getValue(),
     ).toBe(HeightReference.CLAMP_TO_GROUND)
+  })
+
+  it('an extruded polygon sits on sampled ground, not ellipsoid zero', () => {
+    const positions = [Cartesian3.fromDegrees(114, 22.4, 0)]
+    const hierarchy = { getValue: () => ({ positions }) }
+    const entity: any = {
+      polygon: { hierarchy },
+      polyline: undefined,
+      point: undefined,
+      properties: {
+        style: {
+          getValue: () => ({ color: '#5cff9d', extrusionHeight: 6 }),
+        },
+      },
+    }
+
+    // Stub sampler: every vertex reads 8.5 m, so base = 8.5 and top = 14.5.
+    applyStyle(
+      { entities: { values: [entity] } } as never,
+      () => 8.5,
+    )
+
+    expect(
+      (entity.polygon.height as { getValue: () => number }).getValue(),
+    ).toBe(8.5)
+    expect(
+      (entity.polygon.extrudedHeight as { getValue: () => number }).getValue(),
+    ).toBe(14.5)
+    expect(
+      (entity.polygon.heightReference as { getValue: () => unknown }).getValue(),
+    ).toBe(HeightReference.NONE)
   })
 })

@@ -1,0 +1,45 @@
+{
+  "id": "project-showcase-1",
+  "plan_id": "project-showcase",
+  "geometry_type": "Polygon",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          113.99659999999999,
+          22.43462
+        ],
+        [
+          113.997,
+          22.43462
+        ],
+        [
+          113.997,
+          22.43498
+        ],
+        [
+          113.99659999999999,
+          22.43498
+        ],
+        [
+          113.99659999999999,
+          22.43462
+        ]
+      ]
+    ]
+  },
+  "intervention_type": "flood_storage",
+  "source": "manual",
+  "params": {
+    "note": "1.5 m flood storage"
+  },
+  "style": {
+    "color": "#3aa0ff",
+    "opacity": 0.85,
+    "extrusionHeight": 1.5
+  },
+  "status": "draft",
+  "created_at": "2026-12-05T03:55:25Z",
+  "updated_at": "2026-12-05T03:55:25Z"
+}

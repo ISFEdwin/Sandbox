@@ -6,13 +6,24 @@ Status codes are the spec's: 201 create, 200 read/update, 204 delete, 404 with
 
 import json
 import math
+from datetime import datetime, timezone
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
+from pydantic import ValidationError
 
-from app.schemas.intervention import InterventionCreateResponse
+from app.schemas.intervention import (
+    ImportEffectReport,
+    ImportProjectRequest,
+    ImportReport,
+    ImportResult,
+    InterventionCreateResponse,
+    InterventionIn,
+    InterventionProposal,
+)
 from app.schemas.plan import (
     AIPlanApplyRequest,
     AIPlanRequest,
@@ -20,7 +31,6 @@ from app.schemas.plan import (
     PlanCreate,
     PlanListRead,
 )
-from app.schemas.intervention import InterventionProposal
 from app.schemas.parameter_card import ParameterCard
 from app.schemas.scene import (
     RunRequest,
@@ -30,7 +40,7 @@ from app.schemas.scene import (
     SceneUpdate,
 )
 from app.config import settings
-from app.services import scene_service
+from app.services import consent, scene_service
 from app.services.design_metrics import (
     HEAT_SUMMER_DAY_OF_YEAR,
     SITE_LAT_DEG,
@@ -38,10 +48,22 @@ from app.services.design_metrics import (
     outer_ring,
 )
 from app.services.massing_fit import height_options
+from app.services.proposal_constraints import (
+    MAX_CLIP_FRACTION,
+    building_overlap_cells,
+    size_violations,
+)
 from app.services.sandbox_model import (
     DEFAULT_RAINFALL_MM,
+    INTERVENTION_EFFECTS,
+    MAX_INTERVENTION_COVERAGE,
+    MAX_TOTAL_COVERAGE,
     TIDE_STATES,
+    _polygon_cells,
+    check_bounds_match,
+    effect_is_scored,
     load_grids,
+    load_grids_for_scene,
     routed_ledger,
 )
 
@@ -222,6 +244,501 @@ def list_pins(scene_id: str) -> dict:
 )
 def create_plan(scene_id: str, payload: PlanCreate) -> InterventionCreateResponse:
     return scene_service.create_plan(scene_id, payload)
+
+
+# --------------------------------------------------------------------------- #
+# Project import (§3.3.4, docs/PROJECT_IMPORT.md) -- I0
+# --------------------------------------------------------------------------- #
+
+AXES_BY_KIND: dict[str, list[str]] = {
+    "water_reservoir": ["flood"],
+    "flood_storage": ["flood"],
+    "underground_tank": ["flood"],
+    "permeable_paving": ["flood", "impervious", "heat"],
+    "green_space": ["heat", "green"],
+    "urban_green": ["heat", "green"],
+    "station_massing": ["wind"],
+    # geometry_only / skipped kinds still declare an axis intent when they can
+    # move one: drainage_alignment names drainage capacity but claims none.
+    "drainage_alignment": [],
+    "drainage": [],
+    "road": [],
+    "massing_height": [],
+}
+
+SCREENING_LABEL = (
+    "Broad-brush screening. Not an environmental permit, not a section 16 "
+    "decision, not a Drainage Impact Assessment."
+)
+
+
+def _raw_cell(grids: Any, lon: float, lat: float) -> tuple[int, int]:
+    """Cell for a lon/lat WITHOUT clamping -- used to detect out-of-bounds."""
+    x0, y0, x1, y1 = grids.bounds
+    col = int((lon - x0) / (x1 - x0) * grids.cols)
+    row = int((y1 - lat) / (y1 - y0) * grids.rows)
+    return row, col
+
+
+def _polygon_cells_with_oob(
+    grids: Any, ring: list[list[float]]
+) -> tuple[list[tuple[int, int]], int, int]:
+    """Cells covered by an outer ring: in-grid served, total requested, out of bounds.
+
+    ``_polygon_cells`` clamps into the grid, which would silently drag an
+    out-of-district footprint in. This recomputes the outer-ring cell walk
+    without clamping so cells that fall outside the scene bbox are counted as
+    out of bounds rather than served (§4 step 2 of PROJECT_IMPORT.md).
+    Holes are subtracted from the served set only.
+    """
+    if not ring or len(ring) < 3:
+        return [], 0, 0
+    xs = [p[0] for p in ring]
+    ys = [p[1] for p in ring]
+    r0, c0 = _raw_cell(grids, min(xs), max(ys))
+    r1, c1 = _raw_cell(grids, max(xs), min(ys))
+    raw: set[tuple[int, int]] = set()
+    for r in range(min(r0, r1), max(r0, r1) + 1):
+        for c in range(min(c0, c1), max(c0, c1) + 1):
+            raw.add((r, c))
+    # subtract holes so an island inside a basin is not converted
+    coords = [ring]  # treat as hole-free; callers pass hole-free rings
+    cells = _polygon_cells(grids, coords)  # clamped in-grid, holes subtracted
+    in_grid = {(r, c) for (r, c) in cells if 0 <= r < grids.rows and 0 <= c < grids.cols}
+    out_of_bounds = raw - in_grid
+    return sorted(in_grid), len(raw), len(out_of_bounds)
+
+
+def _occupied_building_cells(grids: Any, scene_id: str) -> set[tuple[int, int]]:
+    """Union of cells under surveyed buildings for this scene, or empty set."""
+    import json
+
+    path = scene_service.buildings_path(scene_id)
+    if not path:
+        return set()
+    try:
+        features = json.loads(path.read_text(encoding="utf-8")).get("features", [])
+    except (OSError, ValueError):
+        return set()
+    occupied: set[tuple[int, int]] = set()
+    for f in features:
+        geom = f.get("geometry") or {}
+        coords = geom.get("coordinates")
+        if not coords:
+            continue
+        occupied.update(_polygon_cells(grids, [coords]))
+    return occupied
+
+
+def _project_plan_exists(scene_id: str, project_id: str) -> bool:
+    try:
+        plans = scene_service.list_plans(scene_id).plans
+    except Exception:
+        return False
+    for plan in plans:
+        params = plan.params or {}
+        if str(params.get("projectId")) == str(project_id):
+            return True
+    return False
+
+
+@router.post("/scenes/{scene_id}/imports", response_model=ImportResult)
+def import_project(
+    scene_id: str, payload: ImportProjectRequest, dry_run: bool = Query(False, alias="dryRun")
+) -> ImportResult:
+    """POST /api/scenes/{sceneId}/imports -- bring a third-party scheme in.
+
+    Two-phase: ``dryRun=true`` validates and reports without writing; the same
+    body commits. A refused import never writes a plan, because a plan is a
+    thing the run scores.
+
+    T1 (effect-only) and T2 (model via URL) are accepted; T3 file formats are
+    refused with the reason (docs/PROJECT_IMPORT.md §5).
+    """
+    scene_service.get_scene(scene_id)  # 404 when the scene does not exist
+
+    grids = load_grids_for_scene(scene_id)
+    if grids is None:
+        raise HTTPException(
+            status_code=503,
+            detail="rasters not generated; run scripts/seed_scene.py then "
+            "scripts/make_wetgrid.py before importing",
+        )
+
+    # H18: the loaded rasters must cover the scene's own bbox before any
+    # footprint is scored against them. A footprint outside the raster extent
+    # would be clamped into cells that don't exist -- silent wrong-district
+    # scoring, exactly the fault H18 exists to prevent.
+    if not grids.bounds_match:
+        raise HTTPException(
+            status_code=422,
+            detail="committed rasters do not cover this scene's bbox; regenerate "
+            "overlays for this scene (scripts/seed_scene.py, "
+            "scripts/make_wetgrid.py) before importing",
+        )
+
+    # 1. Validate geometry (reuse the intervention schema's predicates).
+    geometry = payload.footprint
+    try:
+        InterventionIn(
+            geometry=geometry, intervention_type="placeholder", source="manual"
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    gtype = geometry.get("type")
+    coordinates = geometry.get("coordinates") or [[]]
+    outer_ring_coords: list[list[float]] = []
+    if gtype == "Polygon" and coordinates:
+        outer_ring_coords = coordinates[0]
+    elif gtype == "MultiPolygon" and coordinates and coordinates[0]:
+        outer_ring_coords = coordinates[0][0]
+
+    # 2. Clip to the scene bbox.
+    cells, total_requested, out_of_bounds = _polygon_cells_with_oob(
+        grids, outer_ring_coords
+    )
+    clip_fraction = (
+        out_of_bounds / total_requested if total_requested else 0.0
+    )
+    rejections: list[str] = []
+    if total_requested == 0:
+        rejections.append("footprint covers no cell")
+    if clip_fraction >= 1.0:
+        rejections.append(
+            "footprint falls entirely outside the scene bounds"
+        )
+    if clip_fraction > MAX_CLIP_FRACTION:
+        rejections.append(
+            f"footprint is {clip_fraction:.1%} outside the scene, over the "
+            f"{MAX_CLIP_FRACTION:.0%} clipping limit"
+        )
+    if rejections:
+        return _reject_report(payload, scene_id, dry_run, rejections)
+
+    # 3. Rasterise: cells, hectares, coverage fraction against the scene's own grid.
+    total_grid_cells = float(grids.rows * grids.cols)
+    area_ha = len(cells) * grids.cell_area_m2 / 10_000.0
+    coverage_fraction = len(cells) / total_grid_cells if total_grid_cells else 0.0
+
+    # 4. Building overlap against this scene's own massing file.
+    occupied = _occupied_building_cells(grids, scene_id)
+    overlap = sorted(set(cells) & occupied)
+    building_ids = sorted(
+        {
+            f.get("properties", {}).get("id")
+            for f in _load_building_features(scene_id)
+            if _cells_touch(grids, f, set(cells))
+        }
+    )
+
+    # 5. Resolve every effect through INTERVENTION_EFFECTS.
+    effects_report: list[ImportEffectReport] = []
+    assumptions: list[dict[str, Any]] = []
+    further_information: list[str] = []
+    axes: dict[str, bool] = {}
+    now = datetime.now(timezone.utc).date().isoformat()
+    for effect in payload.effects:
+        kind = effect.kind
+        effect_def = INTERVENTION_EFFECTS.get(kind)
+        if effect_def is None:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"unknown intervention kind {kind!r}; known kinds: "
+                    f"{sorted(INTERVENTION_EFFECTS)}"
+                ),
+            )
+        for axis in AXES_BY_KIND.get(kind, []):
+            axes[axis] = True
+        params = effect.params or {}
+        if kind == "underground_tank" and "storageDepthM" not in params:
+            assumptions.append(
+                {
+                    "parameter": "storageDepthM",
+                    "value": 2.0,
+                    "status": "ASSUMPTION",
+                    "source": "imported declaration (class default)",
+                    "date": now,
+                }
+            )
+            further_information.append(
+                "tank storage depth not declared; modelled with the "
+                "class default of 2.0 m, not a surveyed figure"
+            )
+        effects_report.append(
+            ImportEffectReport(
+                kind=kind,
+                scored=effect_is_scored(kind),
+                why=effect_def.get("why", ""),
+            )
+        )
+
+    # 6. Caps: single 25%, cumulative 40% over plans already active.
+    claimed: set[tuple[int, int]] = set()
+    try:
+        for plan in scene_service.list_plans(scene_id).plans:
+            for feature in plan.interventions or []:
+                geom = (feature.get("geometry") or {}).get("coordinates")
+                if geom:
+                    claimed.update(_polygon_cells(grids, [geom]))
+    except Exception:
+        claimed = set()
+    single = size_violations(
+        cells, claimed, int(total_grid_cells), kind="import"
+    )
+    cumulative_cells = len(claimed | set(cells))
+    cumulative_fraction = cumulative_cells / total_grid_cells if total_grid_cells else 0.0
+    over_single = single["overSingle"]
+    over_cumulative = cumulative_fraction > MAX_TOTAL_COVERAGE
+    declared = bool(payload.declaredBy)
+
+    consent_review: dict[str, Any] | None = None
+    if over_single and not declared:
+        rejections.append(
+            f"footprint covers {single['cells'] / total_grid_cells:.1%} of the "
+            f"study area, over the {MAX_INTERVENTION_COVERAGE:.0%} single "
+            f"intervention limit; declare it to be applied and flagged instead"
+        )
+    if over_cumulative and not declared:
+        rejections.append(
+            f"with existing work this would rework {cumulative_fraction:.1%} of "
+            f"the district, over the {MAX_TOTAL_COVERAGE:.0%} cumulative limit"
+        )
+    if over_single and declared:
+        consent_review = consent.major_change_review(
+            len(cells) / total_grid_cells
+        )
+        further_information.append(
+            "declared major land-use change; neighbours are asked to counter-sign"
+        )
+    if over_cumulative and declared:
+        further_information.append(
+            "declared district-scale composition; goes to joint review"
+        )
+
+    if rejections:
+        return _reject_report(
+            payload,
+            scene_id,
+            dry_run,
+            rejections,
+            cells=cells,
+            area_ha=area_ha,
+            coverage_fraction=coverage_fraction,
+            overlap=overlap,
+            building_ids=building_ids,
+            single=single,
+            cumulative_fraction=cumulative_fraction,
+            consent_review=consent_review,
+            effects_report=effects_report,
+            assumptions=assumptions,
+            further_information=further_information,
+            axes=axes,
+        )
+
+    # 8. Write the plan (unless dry run). One plan per project; refuse overwrite.
+    import_id = f"imp_{sha256((payload.projectId + str(now)).encode()).hexdigest()[:12]}"
+    plan_id = f"project-{_safe_project_id(payload.projectId)}"
+    digest = sha256(
+        (
+            payload.projectId
+            + json.dumps(geometry, sort_keys=True)
+            + json.dumps([e.kind for e in payload.effects], sort_keys=True)
+        ).encode()
+    ).hexdigest()
+
+    if not dry_run:
+        if _project_plan_exists(scene_id, payload.projectId):
+            rejections.append(
+                f"project {payload.projectId!r} already has a plan; re-import "
+                f"is a new plan (supersession is not implemented)"
+            )
+            return _reject_report(
+                payload,
+                scene_id,
+                dry_run,
+                rejections,
+                cells=cells,
+                area_ha=area_ha,
+                coverage_fraction=coverage_fraction,
+                overlap=overlap,
+                building_ids=building_ids,
+                single=single,
+                cumulative_fraction=cumulative_fraction,
+                consent_review=consent_review,
+                effects_report=effects_report,
+                assumptions=assumptions,
+                further_information=further_information,
+                axes=axes,
+            )
+        interventions = []
+        for effect in payload.effects:
+            interventions.append(
+                InterventionIn(
+                    geometry=geometry,
+                    intervention_type=effect.kind,
+                    source="manual",
+                    params=effect.params,
+                    style=effect.style or {},
+                )
+            )
+        scene_service.create_plan(
+            scene_id,
+            PlanCreate(
+                plan_type="custom",
+                label=payload.name or payload.projectId,
+                source="manual",
+                params={
+                    "projectId": payload.projectId,
+                    "importId": import_id,
+                    "digest": digest,
+                    "note": payload.note,
+                    "declaredBy": payload.declaredBy,
+                    "model": (
+                        payload.model.model_dump()
+                        if payload.model
+                        else None
+                    ),
+                },
+                interventions=interventions,
+            ),
+            plan_id=plan_id,
+        )
+
+    return ImportResult(
+        report=ImportReport(
+            importId=import_id,
+            status="ACCEPTED",
+            dryRun=dry_run,
+            digest=digest,
+            projectId=payload.projectId,
+            planId=None if dry_run else plan_id,
+            footprint={
+                "served": geometry,
+                "clippedCells": out_of_bounds,
+                "clippedFraction": round(clip_fraction, 6),
+            },
+            size={
+                "cells": len(cells),
+                "areaHa": round(area_ha, 4),
+                "coverageFraction": round(coverage_fraction, 6),
+            },
+            buildings={
+                "overlapCells": len(overlap),
+                "buildingIds": building_ids,
+                "buildingsClear": len(overlap) == 0,
+            },
+            caps={
+                "singleCap": MAX_INTERVENTION_COVERAGE,
+                "cumulativeCap": MAX_TOTAL_COVERAGE,
+                "withinSingleCap": not over_single,
+                "withinCumulativeCap": not over_cumulative,
+            },
+            effects=effects_report,
+            axes=axes,
+            assumptions=assumptions,
+            furtherInformation=further_information,
+            screeningLabel=SCREENING_LABEL,
+            rejections=rejections,
+        )
+    )
+
+
+def _reject_report(
+    payload: ImportProjectRequest,
+    scene_id: str,
+    dry_run: bool,
+    rejections: list[str],
+    **extra: Any,
+) -> ImportResult:
+    digest = sha256(
+        (
+            payload.projectId
+            + json.dumps(payload.footprint, sort_keys=True)
+            + json.dumps([e.kind for e in payload.effects], sort_keys=True)
+        ).encode()
+    ).hexdigest()
+    return ImportResult(
+        report=ImportReport(
+            importId=f"imp_{sha256((payload.projectId + 'rejected').encode()).hexdigest()[:12]}",
+            status="REJECTED",
+            dryRun=dry_run,
+            digest=digest,
+            projectId=payload.projectId,
+            planId=None,
+            footprint={
+                "served": payload.footprint,
+                "clippedCells": extra.get("clippedCells", 0),
+                "clippedFraction": extra.get("clippedFraction", 0.0),
+            },
+            size={
+                "cells": extra.get("cells", 0),
+                "areaHa": extra.get("areaHa", 0.0),
+                "coverageFraction": extra.get("coverageFraction", 0.0),
+            },
+            buildings={
+                "overlapCells": len(extra.get("overlap", [])),
+                "buildingIds": extra.get("building_ids", []),
+            },
+            caps={
+                "singleCap": MAX_INTERVENTION_COVERAGE,
+                "cumulativeCap": MAX_TOTAL_COVERAGE,
+                "withinSingleCap": extra.get("single", {}).get(
+                    "withinSingle", True
+                )
+                if isinstance(extra.get("single"), dict)
+                else True,
+                "withinCumulativeCap": not extra.get(
+                    "cumulative_fraction", 0.0
+                )
+                > MAX_TOTAL_COVERAGE,
+            },
+            effects=[
+                ImportEffectReport(
+                    kind=e.kind,
+                    scored=effect_is_scored(e.kind),
+                    why=(
+                        INTERVENTION_EFFECTS.get(e.kind, {}).get("why", "")
+                        if INTERVENTION_EFFECTS.get(e.kind)
+                        else "unknown kind"
+                    ),
+                )
+                for e in payload.effects
+            ],
+            axes={},
+            assumptions=extra.get("assumptions", []),
+            furtherInformation=extra.get("further_information", []),
+            screeningLabel=SCREENING_LABEL,
+            rejections=rejections,
+        )
+    )
+
+
+def _safe_project_id(project_id: str) -> str:
+    return "".join(c if c.isalnum() or c in "-_" else "-" for c in project_id)
+
+
+def _load_building_features(scene_id: str) -> list[dict[str, Any]]:
+    import json
+
+    path = scene_service.buildings_path(scene_id)
+    if not path:
+        return []
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("features", [])
+    except (OSError, ValueError):
+        return []
+
+
+def _cells_touch(grids: Any, feature: dict[str, Any], cells: set[tuple[int, int]]) -> bool:
+    from app.services.sandbox_model import _polygon_cells
+
+    geom = feature.get("geometry") or {}
+    coords = geom.get("coordinates")
+    if not coords:
+        return False
+    return bool(set(_polygon_cells(grids, coords)) & cells)
 
 
 @router.post("/scenes/{scene_id}/ai-plan")
@@ -1793,54 +2310,4 @@ def repin_intervention(scene_id: str, feature_id: str) -> dict:
                             detail=str(exc)) from exc
 
 
-@router.post("/scenes/{scene_id}/imports", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-def import_project(scene_id: str) -> dict:
-    """POST /api/scenes/{sceneId}/imports -- bring a third-party scheme in.
 
-    **Not implemented.** The contract is specified in ``docs/PROJECT_IMPORT.md``
-    (TODO H1/H2/H22) but the route, the ``ImportReport``, the coverage guard and
-    the consumer registry are all unbuilt. This endpoint exists so the API is
-    honest about the gap rather than returning a bare 404 that reads as "no such
-    route" -- a client can tell "this scene has no import capability" from "this
-    URL is wrong".
-
-    What import will require, in order (docs/PROJECT_IMPORT.md §4, §8):
-
-    1. **Geometry in, staged scheme out.** The caller posts a footprint (GeoJSON
-       polygon or a named reference); the server clips it to the 5 m grid,
-       removes surveyed buildings, and returns a ``draft`` plan the run can score
-       -- never a persisted project.
-    2. **A coverage check.** ``load_grids()`` must compare the raster bounds to
-       the scene bbox and refuse a footprint outside them (TODO H18). Today it
-       does not, so an out-of-window scheme would be scored against HSK rasters
-       in silence.
-    3. **A consumer registry.** Eleven consumers (ledger, heat, comparison wind,
-       drawn corridor, OpenFOAM, project catalog, 3D model, intervention
-       drawing, consent, provenance) must each see the imported scheme or
-       abstain explicitly (TODO H14). Today only the ledger and the massing
-       rasters see a scheme's interventions.
-    4. **One onboarding pipeline.** ``onboard_project(body, scene)`` shared by
-       the seeder and this route, so a project is data entry rather than a
-       commit (TODO H22).
-
-    Until then, importing a project means editing
-    ``backend/data/projects/<id>.json`` and re-running
-    ``scripts/seed_projects.py`` -- a repository commit, not an API call.
-    """
-    from app import db
-
-    if db.read_doc(db.scene_path(scene_id)) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail="scene not found")
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail=(
-            "Project import is specified but not built (docs/PROJECT_IMPORT.md, "
-            "TODO H1). Today a project enters the sandbox by editing "
-            "backend/data/projects/<id>.json and re-running "
-            "scripts/seed_projects.py. The import route will accept a GeoJSON "
-            "footprint, clip it to the 5 m grid, and return a draft plan -- "
-            "with a coverage check (H18) and a consumer registry (H14) so every "
-            "axis sees the scheme or abstains explicitly."
-        ),
-    )

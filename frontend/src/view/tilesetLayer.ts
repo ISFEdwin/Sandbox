@@ -32,6 +32,13 @@ export interface TilesetOptions {
    * lets screen-space error rise away from the centre of the view.
    */
   lighter?: boolean
+  /**
+   * Whether to load sibling tiles alongside the selected tile. When false
+   * (lighter mode), only the tile under the camera centre is fetched, which
+   * leaves holes in a city model as you pan. Set true for full coverage.
+   * Defaults to !lighter.
+   */
+  loadSiblings?: boolean
 }
 
 /**
@@ -47,7 +54,7 @@ export async function add3DTileset(
 ): Promise<TilesetHandle | null> {
   if (viewer.isDestroyed()) return null
 
-  const { modelMatrix, maximumScreenSpaceError = 16, name, lighter = false } = options
+  const { modelMatrix, maximumScreenSpaceError = 16, name, lighter = false, loadSiblings = !lighter } = options
   const report = name ? useTileLoadStore.getState() : null
   if (name) report?.set(name, 'loading')
 
@@ -69,7 +76,7 @@ export async function add3DTileset(
       baseScreenSpaceError: lighter ? 1024 : 1024,
       skipScreenSpaceErrorFactor: lighter ? 16 : 16,
       immediatelyLoadDesiredLevelOfDetail: lighter,
-      loadSiblings: !lighter,
+      loadSiblings,
       cacheBytes: (lighter ? 128 : 768) * 1024 * 1024,
       maximumCacheOverflowBytes: (lighter ? 64 : 512) * 1024 * 1024,
     })

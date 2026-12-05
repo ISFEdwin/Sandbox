@@ -383,3 +383,80 @@ class InterventionProposalList(WireModel):
     """
 
     proposals: list[InterventionProposal] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Project import (§3.3.4, docs/PROJECT_IMPORT.md) -- I0
+# --------------------------------------------------------------------------- #
+
+
+class ImportEffect(WireModel):
+    """One declared effect on an imported project (§4.2.3)."""
+
+    kind: str
+    params: dict[str, Any] = Field(default_factory=dict)
+    style: dict[str, Any] = Field(default_factory=dict)
+
+
+class ImportModel(WireModel):
+    """Optional 3D model for a T2 project; the body carries a URL, never bytes."""
+
+    url: str
+    origin: list[float] | None = None
+    scale: float | None = None
+    label: str | None = None
+
+
+class ImportProjectRequest(WireModel):
+    """POST /api/scenes/{sceneId}/imports body.
+
+    A staged scheme, not a declaration: no hash, no signature, no ``as at``.
+    ``dryRun`` is honoured as a query parameter on the route, not here.
+    """
+
+    projectId: str = Field(min_length=1)
+    name: str | None = None
+    footprint: dict[str, Any]  # GeoJSON Polygon / MultiPolygon geometry
+    effects: list[ImportEffect] = Field(default_factory=list)
+    model: ImportModel | None = None
+    declaredBy: str | None = None
+    note: str | None = None
+
+
+class ImportEffectReport(WireModel):
+    """What one imported effect does, and whether the run will score it."""
+
+    kind: str
+    scored: bool
+    why: str
+
+
+class ImportReport(WireModel):
+    """The product of an import: a number the user can read a caveat from.
+
+    Every field carries a default so a client written before this contract
+    keeps parsing unchanged (additive-only rule).
+    """
+
+    importId: str
+    status: str = "REJECTED"  # ACCEPTED | REJECTED | NEEDS_FACTS
+    dryRun: bool = False
+    digest: str | None = None
+    projectId: str | None = None
+    planId: str | None = None
+    footprint: dict[str, Any] = Field(default_factory=dict)
+    size: dict[str, Any] = Field(default_factory=dict)
+    buildings: dict[str, Any] = Field(default_factory=dict)
+    caps: dict[str, Any] = Field(default_factory=dict)
+    effects: list[ImportEffectReport] = Field(default_factory=list)
+    axes: dict[str, bool] = Field(default_factory=dict)
+    assumptions: list[dict[str, Any]] = Field(default_factory=list)
+    furtherInformation: list[str] = Field(default_factory=list)
+    screeningLabel: str | None = None
+    rejections: list[str] = Field(default_factory=list)
+
+
+class ImportResult(WireModel):
+    """`POST /api/scenes/{sceneId}/imports` body."""
+
+    report: ImportReport

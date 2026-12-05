@@ -1137,12 +1137,15 @@ export default function SandboxViewer({ className }: SandboxViewerProps = {}) {
     let cancelled = false
     void add3DTileset(viewer, url, {
       modelMatrix: hk1980ToEcefMatrix(),
-      // 128, not 24. The city tileset has no coarse mesh: every leaf is a dense
-      // Draco building, and 24 pulls most of them (about 250 MB) into the
-      // opening view. 128 keeps that view on a handful of tiles and only
-      // fetches a leaf once a building is large on screen.
-      maximumScreenSpaceError: 128,
-      lighter: true,
+      // The city tileset has no coarse mesh: every leaf is a dense Draco
+      // building, and the root tile (geometricError ~114) carries no content.
+      // SSE must be *below* the root's error or Cesium considers the root
+      // sufficient and never fetches children -- nothing renders. 8 keeps the
+      // opening view on a handful of tiles and fetches leaves as they come
+      // large on screen. loadSiblings must be true so buildings load across
+      // the view, not just the tile under the camera centre.
+      maximumScreenSpaceError: 8,
+      loadSiblings: true,
       name: 'buildings',
     }).then((handle) => {
       if (cancelled || !handle) return

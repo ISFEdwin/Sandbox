@@ -1,0 +1,45 @@
+{
+  "id": "project-showcase-0",
+  "plan_id": "project-showcase",
+  "geometry_type": "Polygon",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          113.9943,
+          22.43402
+        ],
+        [
+          113.99470000000001,
+          22.43402
+        ],
+        [
+          113.99470000000001,
+          22.43438
+        ],
+        [
+          113.9943,
+          22.43438
+        ],
+        [
+          113.9943,
+          22.43402
+        ]
+      ]
+    ]
+  },
+  "intervention_type": "permeable_paving",
+  "source": "manual",
+  "params": {
+    "note": "2 m paving slab"
+  },
+  "style": {
+    "color": "#8a8f98",
+    "opacity": 0.9,
+    "extrusionHeight": 2.0
+  },
+  "status": "draft",
+  "created_at": "2026-12-05T03:55:25Z",
+  "updated_at": "2026-12-05T03:55:25Z"
+}

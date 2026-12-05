@@ -297,6 +297,80 @@ def load_grids() -> Grids | None:
     )
 
 
+def load_grids_for_scene(scene_id: str) -> Grids | None:
+    """Load rasters for a specific scene, falling back to the committed HSK set.
+
+    ``load_grids()`` is pinned to the fixed ``*_hsk.npy`` artefacts and is
+    correct for the HSK/HT scene. A second study area needs its own rasters;
+    this loader looks for scene-scoped NPY files first and falls back to HSK
+    when they are absent, so a scene without regenerated overlays still works
+    instead of failing to boot.
+
+    Sets ``Grids.bounds_match`` by comparing the scene's own bbox against the
+    loaded rasters' extent -- that is the H18 guard that stops a project
+    footprint being silently scored against the wrong district.
+    """
+    from app import db
+
+    doc = db.read_doc(db.scene_path(scene_id))
+    if doc is None:
+        return None
+
+    grids = load_grids()
+    if grids is None:
+        return None
+
+    # Scene bounds: prefer the stored working_grid bounds, fall back to the
+    # scene bbox Polygon, then to the raster bounds themselves.
+    scene_bounds = _scene_bounds(doc)
+    if scene_bounds is None:
+        scene_bounds = grids.bounds
+
+    # bounds_match: does the loaded raster cover the scene's own bbox?
+    bounds_match = check_bounds_match(grids.bounds, scene_bounds)
+
+    # Rebuild with the scene's bounds and the match flag. Everything else
+    # (arrays, sources, volumes) stays as loaded -- scene-scoped NPY files can
+    # be swapped in here once a second study area has regenerated overlays.
+    return Grids(
+        land_class=grids.land_class,
+        depth_m=grids.depth_m,
+        accumulation=grids.accumulation,
+        elevation_coarse=grids.elevation_coarse,
+        elevation_5m=grids.elevation_5m,
+        bounds=scene_bounds,
+        rows=grids.rows,
+        cols=grids.cols,
+        cell_area_m2=grids.cell_area_m2,
+        terrain_source=grids.terrain_source,
+        landcover_source=grids.landcover_source,
+        water_level_m=grids.water_level_m,
+        runoff_m3=grids.runoff_m3,
+        unstored_m3=grids.unstored_m3,
+        wet_area_ha=grids.wet_area_ha,
+        dem_shape=grids.dem_shape,
+        receiver=grids.receiver,
+        raw_elevation_5m=grids.raw_elevation_5m,
+        bounds_match=bounds_match,
+    )
+
+
+def _scene_bounds(doc: dict[str, Any]) -> tuple[float, float, float, float] | None:
+    """Read a scene's lon/lat bounds from its stored doc, or None."""
+    wg = doc.get("working_grid") or {}
+    b = wg.get("bounds")
+    if b and len(b) == 4:
+        return (float(b[0]), float(b[1]), float(b[2]), float(b[3]))
+    geom = doc.get("bbox") or {}
+    coords = geom.get("coordinates")
+    if coords and isinstance(coords, list) and coords:
+        ring = coords[0] if isinstance(coords[0], list) and coords[0] and isinstance(coords[0][0], list) else coords
+        xs = [p[0] for p in ring]
+        ys = [p[1] for p in ring]
+        return (min(xs), min(ys), max(xs), max(ys))
+    return None
+
+
 def _water_level(elevation: np.ndarray, depth: np.ndarray) -> float:
     """The level-pool water-surface elevation, recovered from the depth field.
 

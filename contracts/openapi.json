@@ -1321,6 +1321,318 @@
         "title": "HkpsgAdvisory",
         "type": "object"
       },
+      "ImportEffect": {
+        "additionalProperties": false,
+        "description": "One declared effect on an imported project (§4.2.3).",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "style": {
+            "additionalProperties": true,
+            "title": "Style",
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ImportEffect",
+        "type": "object"
+      },
+      "ImportEffectReport": {
+        "additionalProperties": false,
+        "description": "What one imported effect does, and whether the run will score it.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "scored": {
+            "title": "Scored",
+            "type": "boolean"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "scored",
+          "why"
+        ],
+        "title": "ImportEffectReport",
+        "type": "object"
+      },
+      "ImportModel": {
+        "additionalProperties": false,
+        "description": "Optional 3D model for a T2 project; the body carries a URL, never bytes.",
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "ImportModel",
+        "type": "object"
+      },
+      "ImportProjectRequest": {
+        "additionalProperties": false,
+        "description": "POST /api/scenes/{sceneId}/imports body.\n\nA staged scheme, not a declaration: no hash, no signature, no ``as at``.\n``dryRun`` is honoured as a query parameter on the route, not here.",
+        "properties": {
+          "declaredBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declaredby"
+          },
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/ImportEffect"
+            },
+            "title": "Effects",
+            "type": "array"
+          },
+          "footprint": {
+            "additionalProperties": true,
+            "title": "Footprint",
+            "type": "object"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "projectId": {
+            "minLength": 1,
+            "title": "Projectid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId",
+          "footprint"
+        ],
+        "title": "ImportProjectRequest",
+        "type": "object"
+      },
+      "ImportReport": {
+        "additionalProperties": false,
+        "description": "The product of an import: a number the user can read a caveat from.\n\nEvery field carries a default so a client written before this contract\nkeeps parsing unchanged (additive-only rule).",
+        "properties": {
+          "assumptions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "axes": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Axes",
+            "type": "object"
+          },
+          "buildings": {
+            "additionalProperties": true,
+            "title": "Buildings",
+            "type": "object"
+          },
+          "caps": {
+            "additionalProperties": true,
+            "title": "Caps",
+            "type": "object"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "dryRun": {
+            "default": false,
+            "title": "Dryrun",
+            "type": "boolean"
+          },
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/ImportEffectReport"
+            },
+            "title": "Effects",
+            "type": "array"
+          },
+          "footprint": {
+            "additionalProperties": true,
+            "title": "Footprint",
+            "type": "object"
+          },
+          "furtherInformation": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Furtherinformation",
+            "type": "array"
+          },
+          "importId": {
+            "title": "Importid",
+            "type": "string"
+          },
+          "planId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planid"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
+          "rejections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rejections",
+            "type": "array"
+          },
+          "screeningLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screeninglabel"
+          },
+          "size": {
+            "additionalProperties": true,
+            "title": "Size",
+            "type": "object"
+          },
+          "status": {
+            "default": "REJECTED",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "importId"
+        ],
+        "title": "ImportReport",
+        "type": "object"
+      },
+      "ImportResult": {
+        "additionalProperties": false,
+        "description": "`POST /api/scenes/{sceneId}/imports` body.",
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/ImportReport"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "title": "ImportResult",
+        "type": "object"
+      },
       "InterventionCreateResponse": {
         "additionalProperties": false,
         "description": "201 body for POST /api/scenes/{sceneId}/plans (§3.3.3).",
@@ -5396,7 +5708,7 @@
     },
     "/api/scenes/{scene_id}/imports": {
       "post": {
-        "description": "POST /api/scenes/{sceneId}/imports -- bring a third-party scheme in.\n\n**Not implemented.** The contract is specified in ``docs/PROJECT_IMPORT.md``\n(TODO H1/H2/H22) but the route, the ``ImportReport``, the coverage guard and\nthe consumer registry are all unbuilt. This endpoint exists so the API is\nhonest about the gap rather than returning a bare 404 that reads as \"no such\nroute\" -- a client can tell \"this scene has no import capability\" from \"this\nURL is wrong\".\n\nWhat import will require, in order (docs/PROJECT_IMPORT.md §4, §8):\n\n1. **Geometry in, staged scheme out.** The caller posts a footprint (GeoJSON\n   polygon or a named reference); the server clips it to the 5 m grid,\n   removes surveyed buildings, and returns a ``draft`` plan the run can score\n   -- never a persisted project.\n2. **A coverage check.** ``load_grids()`` must compare the raster bounds to\n   the scene bbox and refuse a footprint outside them (TODO H18). Today it\n   does not, so an out-of-window scheme would be scored against HSK rasters\n   in silence.\n3. **A consumer registry.** Eleven consumers (ledger, heat, comparison wind,\n   drawn corridor, OpenFOAM, project catalog, 3D model, intervention\n   drawing, consent, provenance) must each see the imported scheme or\n   abstain explicitly (TODO H14). Today only the ledger and the massing\n   rasters see a scheme's interventions.\n4. **One onboarding pipeline.** ``onboard_project(body, scene)`` shared by\n   the seeder and this route, so a project is data entry rather than a\n   commit (TODO H22).\n\nUntil then, importing a project means editing\n``backend/data/projects/<id>.json`` and re-running\n``scripts/seed_projects.py`` -- a repository commit, not an API call.",
+        "description": "POST /api/scenes/{sceneId}/imports -- bring a third-party scheme in.\n\nTwo-phase: ``dryRun=true`` validates and reports without writing; the same\nbody commits. A refused import never writes a plan, because a plan is a\nthing the run scores.\n\nT1 (effect-only) and T2 (model via URL) are accepted; T3 file formats are\nrefused with the reason (docs/PROJECT_IMPORT.md §5).",
         "operationId": "import_project_api_scenes__scene_id__imports_post",
         "parameters": [
           {
@@ -5407,9 +5719,39 @@
               "title": "Scene Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "dryRun",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Dryrun",
+              "type": "boolean"
+            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportProjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5419,18 +5761,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Import Project Api Scenes  Scene Id  Imports Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
           }
         },
         "summary": "Import Project",

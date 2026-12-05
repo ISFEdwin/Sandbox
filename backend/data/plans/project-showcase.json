@@ -1,0 +1,151 @@
+{
+  "id": "project-showcase",
+  "scene_id": "51e03c37-5360-43b0-a094-fbaca38cd70b",
+  "plan_type": "custom",
+  "label": "Showcase — sample interventions",
+  "source": "manual",
+  "nl_instruction": null,
+  "params": {
+    "projectId": "showcase",
+    "note": "Rendering showcase: a 2 m permeable paving slab, a 1.5 m flood storage and a 14 m reservoir, each on its own footprint, so the DEM-base fix is visible in both 3D modes."
+  },
+  "interventions": [
+    {
+      "id": "project-showcase-0",
+      "plan_id": "project-showcase",
+      "geometry_type": "Polygon",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              113.9943,
+              22.43402
+            ],
+            [
+              113.99470000000001,
+              22.43402
+            ],
+            [
+              113.99470000000001,
+              22.43438
+            ],
+            [
+              113.9943,
+              22.43438
+            ],
+            [
+              113.9943,
+              22.43402
+            ]
+          ]
+        ]
+      },
+      "intervention_type": "permeable_paving",
+      "source": "manual",
+      "params": {
+        "note": "2 m paving slab"
+      },
+      "style": {
+        "color": "#8a8f98",
+        "opacity": 0.9,
+        "extrusionHeight": 2.0
+      },
+      "status": "draft",
+      "created_at": "2026-12-05T03:55:25Z",
+      "updated_at": "2026-12-05T03:55:25Z"
+    },
+    {
+      "id": "project-showcase-1",
+      "plan_id": "project-showcase",
+      "geometry_type": "Polygon",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              113.99659999999999,
+              22.43462
+            ],
+            [
+              113.997,
+              22.43462
+            ],
+            [
+              113.997,
+              22.43498
+            ],
+            [
+              113.99659999999999,
+              22.43498
+            ],
+            [
+              113.99659999999999,
+              22.43462
+            ]
+          ]
+        ]
+      },
+      "intervention_type": "flood_storage",
+      "source": "manual",
+      "params": {
+        "note": "1.5 m flood storage"
+      },
+      "style": {
+        "color": "#3aa0ff",
+        "opacity": 0.85,
+        "extrusionHeight": 1.5
+      },
+      "status": "draft",
+      "created_at": "2026-12-05T03:55:25Z",
+      "updated_at": "2026-12-05T03:55:25Z"
+    },
+    {
+      "id": "project-showcase-2",
+      "plan_id": "project-showcase",
+      "geometry_type": "Polygon",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              113.99759999999999,
+              22.43302
+            ],
+            [
+              113.998,
+              22.43302
+            ],
+            [
+              113.998,
+              22.43338
+            ],
+            [
+              113.99759999999999,
+              22.43338
+            ],
+            [
+              113.99759999999999,
+              22.43302
+            ]
+          ]
+        ]
+      },
+      "intervention_type": "water_reservoir",
+      "source": "manual",
+      "params": {
+        "note": "14 m reservoir"
+      },
+      "style": {
+        "color": "#1f6feb",
+        "opacity": 0.9,
+        "extrusionHeight": 14.0
+      },
+      "status": "draft",
+      "created_at": "2026-12-05T03:55:25Z",
+      "updated_at": "2026-12-05T03:55:25Z"
+    }
+  ],
+  "created_at": "2026-12-05T03:55:25Z",
+  "updated_at": "2026-12-05T03:55:25Z"
+}
