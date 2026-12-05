@@ -5404,6 +5404,83 @@
         ]
       }
     },
+    "/api/scenes/{scene_id}/design-standard": {
+      "get": {
+        "description": "GET /api/scenes/{sceneId}/design-standard -- the published standard a run is measured against.\n\nThe Stormwater Drainage Manual's 60-minute intensity-duration-frequency table,\nthe 24-hour depths, the design return period for each drainage system type,\nthe climate change allowance applied to each, and the combined fluvial-tidal\nrule. Sourced from DSD's published tables, not from assumptions.\n\nThe climate allowance is the point: the same 50-year design storm is\n134 mm/h today and materially higher at end-century, so a single present-day\nfigure understates the case the development will face.",
+        "operationId": "get_design_standard_api_scenes__scene_id__design_standard_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scene_id",
+            "required": true,
+            "schema": {
+              "title": "Scene Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "return_period_years",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Return Period Years"
+            }
+          },
+          {
+            "in": "query",
+            "name": "returnPeriodYears",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Returnperiodyears"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Design Standard Api Scenes  Scene Id  Design Standard Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Design Standard",
+        "tags": [
+          "scenes"
+        ]
+      }
+    },
     "/api/scenes/{scene_id}/drainage/hourly": {
       "get": {
         "description": "GET /api/scenes/{sceneId}/drainage/hourly?hyetograph_name=hko_2023_09_07\n\nThe hourly storm simulation: rain level and drainage, hour by hour.\n\nEach hour's rain generates runoff through the project's own CN table, the\nper-cell retention pools fill (a pool filled at hour 2 has less room at\nhour 5), and the system's drainage capability removes standing water up to\nthe DSD published design standard for this catchment type (134 mm/h,\n50-year rural, Stormwater Drainage Manual 2024 update) -- or up to a\ncaller-supplied rate, with ``drained_m3_per_hour=0`` as the no-drainage\ncounterfactual. The whole-simulation mass balance\n(``rain_in == stored_gain + drained + standing_end``) is **enforced**, not\nreported, and the final standing volume is routed once through the D8\ncascade as a view of where it pools.\n\n**Not a flood prediction.** The drainage capability is a published design\nstandard used as a proxy -- no pipe asset data exists for this site and\nnone is invented; the response says so every time.\n\n``hyetograph`` is a comma-separated list of mm/h (\"10,25,60,120\");\n``hyetograph_name`` names one of the cited reference storms\n(``hko_2023_09_07`` | ``dsd_50y_design`` | ``black_rain_70``). camelCase\nspellings of every parameter are accepted as everywhere else in this\nrouter.",

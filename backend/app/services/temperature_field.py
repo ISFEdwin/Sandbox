@@ -96,6 +96,49 @@ LST_WARNING = (
     "wind speed."
 )
 
+# What this field is, and what it is not, stated once so no consumer can mistake
+# a skin temperature for a comfort index. Written after reviewing the metric
+# against HK practice (docs/DIRECTION_REVIEW.md): planning measures heat in air
+# terms -- the Urban Climatic Map's thermal load and PET, and the Hong Kong Heat
+# Index / WBGT operationally -- while Landsat ST_B10 is a skin temperature whose
+# daytime spatial correlation with air temperature is weak and can invert.
+#
+# The reference thresholds below are EXTERNAL published levels. They are quoted so
+# a reader can place the estimate beside them; they are NOT computed by this
+# module and no cell is claimed to breach or meet them.
+METRIC_DECLARATION: dict[str, Any] = {
+    "reportedMetric": "surface (skin) temperature in degC, deviation from site mean",
+    "isAirTemperature": False,
+    "isThermalComfortIndex": False,
+    "airEstimate": (
+        "surface temperature minus a stated constant offset; an estimate, never "
+        "a measurement, and it carries no radiation or humidity dependence"
+    ),
+    "accuracyClaim": (
+        "relative ranking within the scene. Daytime Landsat surface temperature "
+        "carries roughly +/-2-3 K uncertainty over built-up Hong Kong. No "
+        "air-temperature equivalence is claimed; an RMSE would be honest only for "
+        "night-time clear-sky scenes."
+    ),
+    "referenceThresholdsNotComputedHere": [
+        {"index": "Hong Kong Heat Index", "level": 30,
+         "meaning": "HKO: the heat may cause adverse health effects",
+         "source": "Hong Kong Observatory"},
+        {"index": "WBGT warning levels", "level": [30, 32, 34],
+         "meaning": "Labour Department heat-stress warning levels",
+         "source": "Labour Department, Guidance Notes on Prevention of Heat Stroke at Work"},
+    ],
+    "whyNotPETyet": (
+        "PET is computed from a human energy balance needing air temperature, "
+        "humidity, wind and mean radiant temperature at 1.5 m. The model has "
+        "humidity and wind as stated assumptions and a clear-sky radiation term, "
+        "but no mean radiant temperature at pedestrian level, so a PET number "
+        "would be an invented one. PET is the roadmap metric; a surface index is "
+        "what can be defended today."
+    ),
+}
+
+
 
 def _load_lst_scenes() -> tuple[dict[str, Any], np.ndarray | None]:
     """The observed LST scene index and the canonical scene's C field.
@@ -297,6 +340,7 @@ def temperature_field(
         "scenarioMeanC": round(target_mean, 3),
         "surfaceToAirOffsetC": SURFACE_TO_AIR_OFFSET_C,
         "ventilation": report,
+        "metricDeclaration": METRIC_DECLARATION,
         "status": LST_STATUS,
         "warning": LST_WARNING,
     }

@@ -1144,6 +1144,33 @@ def get_capability(scene_id: str) -> dict:
     return capability.capability_report(scene_id)
 
 
+@router.get("/scenes/{scene_id}/design-standard")
+def get_design_standard(scene_id: str, return_period_years: int | None = None,
+                        returnPeriodYears: int | None = None) -> dict:  # noqa: N803
+    """GET /api/scenes/{sceneId}/design-standard -- the published standard a run is measured against.
+
+    The Stormwater Drainage Manual's 60-minute intensity-duration-frequency table,
+    the 24-hour depths, the design return period for each drainage system type,
+    the climate change allowance applied to each, and the combined fluvial-tidal
+    rule. Sourced from DSD's published tables, not from assumptions.
+
+    The climate allowance is the point: the same 50-year design storm is
+    134 mm/h today and materially higher at end-century, so a single present-day
+    figure understates the case the development will face.
+    """
+    from app.services import design_standard
+
+    scene_service.get_scene(scene_id)
+    if returnPeriodYears is not None:
+        return_period_years = returnPeriodYears
+
+    return design_standard.design_report(
+        t_years=(return_period_years
+                 if return_period_years is not None
+                 else design_standard.DESIGN_RETURN_PERIOD_YEARS)
+    )
+
+
 @router.get("/scenes/{scene_id}/ledger")
 def get_ledger(scene_id: str, rainfall_mm: float | None = None,
                plan_id: str | None = None) -> dict:
@@ -2153,6 +2180,18 @@ def get_drainage_hourly(
     if "error" in result:
         raise HTTPException(status_code=422, detail=result["error"])
     result["sceneId"] = scene_id
+
+    # The standard this storm is measured against, and the tide ceiling it ran
+    # under. Both additive: neither moves a scored number, and both are read from
+    # the published tables rather than restated here.
+    from app.services import design_standard
+
+    peak_mm_h = None
+    hyeto_block = result.get("hyetograph") or {}
+    if hyeto_block.get("mmPerHour"):
+        peak_mm_h = max(float(v) for v in hyeto_block["mmPerHour"])
+    result["designStandard"] = design_standard.design_report(peak_mm_h)
+    result["tailwater"] = design_standard.tailwater_report(tailwater_m)
     return result
 
 

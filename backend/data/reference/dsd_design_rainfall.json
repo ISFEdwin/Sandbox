@@ -1,0 +1,63 @@
+{
+  "artefact": "dsd_design_rainfall",
+  "status": "PUBLISHED_DESIGN_STANDARD",
+  "asAt": "2024-03-26",
+  "retrieved": "2026-12-05",
+  "instrument": "Stormwater Drainage Manual, 5th edition (January 2018), as amended by Corrigendum No. 1/2024",
+  "publisher": "Drainage Services Department, HKSAR",
+  "source": {
+    "name": "DSD Stormwater Drainage Manual, 5th edition",
+    "publisher": "Drainage Services Department",
+    "url": "https://www.dsd.gov.hk/EN/Files/Technical_Manual/technical_manuals/SDM_2018_5th.pdf",
+    "corrigendumUrl": "https://www.dsd.gov.hk/EN/Files/Technical_Manual/technical_manuals/Corrigendum_No.1_2024_Stormwater_Drainage_Manual.pdf",
+    "tables": "Corrigendum No. 1/2024, Tables 2a (60-minute intensity) and 4a (24-hour depth)"
+  },
+  "rainfallZone": {
+    "applied": "HKO Headquarters",
+    "why": "The manual recommends the HKO Headquarters rainfall statistics for general application, except the Tai Mo Shan, West Lantau and North District zones. HSK/HT is not in a separate zone, so the HKO Headquarters columns govern this site.",
+    "separateZones": ["Tai Mo Shan", "West Lantau", "North District"],
+    "note": "North District's 60-minute 50-year value is 104 mm/h, about 22% below HKO Headquarters. It does not apply here and must not be substituted."
+  },
+  "intensity60MinMmPerHour": {
+    "2": 72.5,
+    "10": 107.0,
+    "50": 134.0,
+    "100": 145.0,
+    "200": 155.0
+  },
+  "depth24HourMm": {
+    "50": 495.0,
+    "100": 558.0,
+    "200": 623.0
+  },
+  "designReturnPeriodsYears": {
+    "urban_trunk": 200,
+    "urban_branch": 50,
+    "rural_main_channel": 50,
+    "village_polder": 10
+  },
+  "climateAllowance": {
+    "mid_century": 0.111,
+    "end_century": 0.16,
+    "note": "Design allowance for climate change effects, applied on top of the published intensities."
+  },
+  "combinedFluvialTidal": {
+    "rule": "the design flood level should be the higher of the T-year sea level combined with the X-year rainfall, and the X-year sea level combined with the T-year rainfall",
+    "xYears": 10,
+    "appliesToYears": [50, 100, 200],
+    "note": "A rainfall-only or tide-only calculation understates the design case at a coastal outfall."
+  },
+  "methodLimits": {
+    "rationalMethodLimitKm2": 1.5,
+    "note": "The manual states the Rational Method should not be used on areas larger than 1.5 km2 without subdividing the catchment and routing through channels."
+  },
+  "urbanRunoffCoefficient": {
+    "value": 1.0,
+    "note": "Paraphrased: the PDF text layer renders the digit as a lowercase l. The manual uses C = 1.0 for developed urban areas and tabulates no curve numbers."
+  },
+  "caveats": [
+    "No curve-number or hydrologic-soil-group mapping for Hong Kong is published; the manual tabulates no curve numbers.",
+    "No intensity-duration-frequency table specific to Lau Fau Shan or Tin Shui Wai is published.",
+    "These are design-standard figures, not observations at this site, and not a determination for any development."
+  ]
+}
