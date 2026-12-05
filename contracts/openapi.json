@@ -5076,6 +5076,51 @@
         ]
       }
     },
+    "/api/scenes/{scene_id}/capability": {
+      "get": {
+        "description": "GET /api/scenes/{sceneId}/capability -- what the data can support, per axis.\n\nThe honest answer to \"is the data there yet\". Every level is read from the\nartefact's own sidecar by :mod:`app.services.capability`; nothing is\nretyped, an axis with no readable evidence reports L0, and no axis claims\nevent calibration (L3) that has not happened.\n\nScreening, not a determination: ``notADetermination`` is always true.",
+        "operationId": "get_capability_api_scenes__scene_id__capability_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scene_id",
+            "required": true,
+            "schema": {
+              "title": "Scene Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Capability Api Scenes  Scene Id  Capability Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Capability",
+        "tags": [
+          "scenes"
+        ]
+      }
+    },
     "/api/scenes/{scene_id}/chat": {
       "post": {
         "description": "The answer card, complete. Use the stream route when you want the steps.",

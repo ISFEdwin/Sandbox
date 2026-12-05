@@ -1128,6 +1128,22 @@ def get_building_fit(
     return result
 
 
+@router.get("/scenes/{scene_id}/capability")
+def get_capability(scene_id: str) -> dict:
+    """GET /api/scenes/{sceneId}/capability -- what the data can support, per axis.
+
+    The honest answer to "is the data there yet". Every level is read from the
+    artefact's own sidecar by :mod:`app.services.capability`; nothing is
+    retyped, an axis with no readable evidence reports L0, and no axis claims
+    event calibration (L3) that has not happened.
+
+    Screening, not a determination: ``notADetermination`` is always true.
+    """
+    from app.services import capability
+
+    return capability.capability_report(scene_id)
+
+
 @router.get("/scenes/{scene_id}/ledger")
 def get_ledger(scene_id: str, rainfall_mm: float | None = None,
                plan_id: str | None = None) -> dict:
