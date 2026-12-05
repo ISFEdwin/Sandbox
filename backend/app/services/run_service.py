@@ -727,7 +727,7 @@ def run_scenario(scene_id: str, rainfall_mm: float, temperature_c: float,
 
     # ---- wet grid: the ledger's own per-cell arithmetic, then the fill -----
     cn_grid = cn_grid_for(trial, cn_over) if cn_over else None
-    _, unstored_m = _runoff_and_unstored(trial, rainfall_mm, cn_grid=cn_grid,
+    runoff_m, unstored_m = _runoff_and_unstored(trial, rainfall_mm, cn_grid=cn_grid,
                                          storage_over=storage_over or None)
     volume_m3 = float(unstored_m.sum() * cell_area)
     depth_field, water_level = _fill_to_volume(
@@ -736,19 +736,28 @@ def run_scenario(scene_id: str, rainfall_mm: float, temperature_c: float,
     wet_cells = int((depth_field > 0).sum())
     wet_area_ha = wet_cells * cell_area / 10_000.0
 
-    # ---- flood extent: route the unstored volume down the D8 cascade --------
+    # ---- flood extent: route the GENERATED runoff down the D8 cascade ------
     # The flood map is the *routed* depth field (water actually flowing downhill
     # into depressions and outfalls), not the level-pool field. A cell is
     # "flooded" where the routed standing depth reaches FLOOD_DEPTH_M. Falls back
     # to the level-pool depth when routing is unavailable (receiver/raw surface
     # not yet generated), and says so in the sidecar.
+    #
+    # The cascade consumes the GENERATED runoff (pre-retention), not the
+    # post-retention unstored volume: the cascade's own depression capacity
+    # (cap = max(0, filled - raw) * A) handles retention physically -- water
+    # ponds in DEM depressions as it flows downhill -- rather than the per-cell
+    # land-class retention being subtracted before routing. The old path routed
+    # unstored_m, which double-counted retention: a green cell's 20 mm allowance
+    # could only absorb its own rain, and water on a paved cell could never
+    # reach the floodable park next door.
     routed_depth: np.ndarray | None = None
     if grids.receiver is not None and grids.raw_elevation_5m is not None:
         cascade = fill_and_spill(
             filled=np.asarray(grids.elevation_5m, dtype=np.float64),
             raw=np.asarray(grids.raw_elevation_5m, dtype=np.float64),
             receiver=grids.receiver,
-            runoff_in_m3=unstored_m * cell_area,
+            runoff_in_m3=runoff_m * cell_area,
             cell_area_m2=cell_area,
             tailwater_m=tailwater_m,
         )
@@ -769,9 +778,10 @@ def run_scenario(scene_id: str, rainfall_mm: float, temperature_c: float,
 
     # Baseline routed flood extent (same rainfall, today's land cover), for the
     # flood-area delta. Computed the same way as the scenario so the two compare.
+    # Routes the GENERATED runoff (pre-retention), matching the scenario path.
     base_flood_area_ha: float | None = None
     if grids.receiver is not None and grids.raw_elevation_5m is not None:
-        base_runoff_m = _runoff_and_unstored(grids.land_class, rainfall_mm)[1]
+        base_runoff_m = _runoff_and_unstored(grids.land_class, rainfall_mm)[0]
         base_cascade = fill_and_spill(
             filled=np.asarray(grids.elevation_5m, dtype=np.float64),
             raw=np.asarray(grids.raw_elevation_5m, dtype=np.float64),

@@ -288,9 +288,9 @@ def main() -> int:
     check("runoff_in equals stored plus discharged exactly",
           abs(mb["runoffInM3"] - (mb["storedM3"] + mb["dischargedM3"])) < 1e-6,
           f"{mb['runoffInM3']:.4f} vs {mb['storedM3'] + mb['dischargedM3']:.4f}")
-    check("routed runoffInM3 is the published unstored volume, not a re-derivation",
-          abs(routed["runoffInM3"] - sidecar["unstoredVolumeM3"]) < 1.0,
-          f"{routed['runoffInM3']:,.1f} vs {sidecar['unstoredVolumeM3']:,.1f}")
+    check("routed runoffInM3 is the published generated runoff, not a re-derivation",
+          abs(routed["runoffInM3"] - sidecar["runoffVolumeM3"]) < 1.0,
+          f"{routed['runoffInM3']:,.1f} vs {sidecar['runoffVolumeM3']:,.1f}")
 
     gen_m, unstored_m = _runoff_and_unstored(grids.land_class, sidecar_rainfall)
     area = grids.cell_area_m2

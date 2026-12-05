@@ -249,11 +249,11 @@ def main() -> int:
               and "levelPool" in rec and "routed" in rec
               and "sharedIdentity" in rec and "whyTheyDiffer" in rec, "")
         if rec is not None:
-            check("the identity holds: the cascade consumes the level pool's unstored volume",
+            check("the identity holds: the cascade consumes the level pool's generated runoff",
                   rec["sharedIdentity"]["holds"] is True
-                  and rec["routed"]["runoffInM3"] == rec["levelPool"]["unstoredM3"],
+                  and rec["routed"]["runoffInM3"] == rec["levelPool"]["runoffM3"],
                   f"{rec['routed']['runoffInM3']} vs "
-                  f"{rec['levelPool']['unstoredM3']}")
+                  f"{rec['levelPool']['runoffM3']}")
             # Pinned against the wet-grid SIDECAR, not a typed number: the
             # headline is whatever that artefact published, and the artefact is
             # regenerated whenever the design storm changes. A literal here made

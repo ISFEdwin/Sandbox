@@ -1777,3 +1777,56 @@ def repin_intervention(scene_id: str, feature_id: str) -> dict:
     except PinError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail=str(exc)) from exc
+
+
+@router.post("/scenes/{scene_id}/imports", status_code=status.HTTP_501_NOT_IMPLEMENTED)
+def import_project(scene_id: str) -> dict:
+    """POST /api/scenes/{sceneId}/imports -- bring a third-party scheme in.
+
+    **Not implemented.** The contract is specified in ``docs/PROJECT_IMPORT.md``
+    (TODO H1/H2/H22) but the route, the ``ImportReport``, the coverage guard and
+    the consumer registry are all unbuilt. This endpoint exists so the API is
+    honest about the gap rather than returning a bare 404 that reads as "no such
+    route" -- a client can tell "this scene has no import capability" from "this
+    URL is wrong".
+
+    What import will require, in order (docs/PROJECT_IMPORT.md §4, §8):
+
+    1. **Geometry in, staged scheme out.** The caller posts a footprint (GeoJSON
+       polygon or a named reference); the server clips it to the 5 m grid,
+       removes surveyed buildings, and returns a ``draft`` plan the run can score
+       -- never a persisted project.
+    2. **A coverage check.** ``load_grids()`` must compare the raster bounds to
+       the scene bbox and refuse a footprint outside them (TODO H18). Today it
+       does not, so an out-of-window scheme would be scored against HSK rasters
+       in silence.
+    3. **A consumer registry.** Eleven consumers (ledger, heat, comparison wind,
+       drawn corridor, OpenFOAM, project catalog, 3D model, intervention
+       drawing, consent, provenance) must each see the imported scheme or
+       abstain explicitly (TODO H14). Today only the ledger and the massing
+       rasters see a scheme's interventions.
+    4. **One onboarding pipeline.** ``onboard_project(body, scene)`` shared by
+       the seeder and this route, so a project is data entry rather than a
+       commit (TODO H22).
+
+    Until then, importing a project means editing
+    ``backend/data/projects/<id>.json`` and re-running
+    ``scripts/seed_projects.py`` -- a repository commit, not an API call.
+    """
+    from app import db
+
+    if db.read_doc(db.scene_path(scene_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="scene not found")
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail=(
+            "Project import is specified but not built (docs/PROJECT_IMPORT.md, "
+            "TODO H1). Today a project enters the sandbox by editing "
+            "backend/data/projects/<id>.json and re-running "
+            "scripts/seed_projects.py. The import route will accept a GeoJSON "
+            "footprint, clip it to the 5 m grid, and return a draft plan -- "
+            "with a coverage check (H18) and a consumer registry (H14) so every "
+            "axis sees the scheme or abstains explicitly."
+        ),
+    )

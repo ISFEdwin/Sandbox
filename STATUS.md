@@ -683,3 +683,132 @@ entering the box, no lateral drift far from a box, the street roof height, the r
 vertex thinning, and the climb to 94 m. `frontend/src/view/windLodLayer.test.ts` (7) covers the depth,
 globe and ellipsoid fallbacks. Backend suite and 152 frontend tests green on 3 Dec. The thread model is
 still not a CFD solve, and no scored number moved, so §5 needs no number note.
+
+## 19. Update — 5 Dec 2026: full manual audit of the running app, and the maths are cooked in three places
+
+### 19.1 What was verified end-to-end today
+
+Backend and frontend were started locally (`127.0.0.1:8000`, `localhost:5173`), scene
+`51e03c37-5360-43b0-a094-fbaca38cd70b`, and every endpoint was driven plus the app driven in a real
+Chromium. A 6-chunk manual test matrix (~60 checks not covered by the automated suites) lives at
+`~/Desktop/Coding/Projects/Hack4sdg/output/sandbox_manual_test_matrix.md`, with per-chunk results in
+`output/test_results/chunk1–chunk6.md`.
+
+| Chunk | Result |
+|---|---|
+| 1 Drainage, flood extent, water mass balance | 11/11 PASS |
+| 2 Heat field, Landsat anchoring, solved skin | 8/9 PASS + 1 re-adjudicated PASS (dual anchor: HKO sanity band on /heat-field, Landsat LST provenance on the heatmap sidecar — by design) |
+| 3 Wind channel, FAD, corridors | 8 PASS + H16/H17 confirmed (drawn corridor ≠ scored board field; OpenFOAM sidecar is base-city only) |
+| 4 Screen, layout, interaction | driven in-browser: cold load black 60–100 s with no progress; panel overlap <800 px wide |
+| 5 API contract, refusals, receipts, deployment | 5 PASS / 5 BLOCKED by read-only rule; production missing /api/receipts endpoints |
+| 6 Project import readiness | all checks PASS; blocker is H1 import route unbuilt |
+
+Full backend suite: **46/46 files pass** (3 failures in `test_sandbox.py` were the LLM key now being
+configured so `get_provider("auto")` returns DeepSeek instead of the deterministic heuristic; fixed by
+making the test's `_ai_plan` helper use `provider="heuristic"`). Frontend: `tsc`, `lint`, 146 tests,
+production build all clean.
+
+### 19.2 What is cooked in the mathematics model
+
+Three structural defects in the water/heat path, each measurable today:
+
+**1. The drainage axis is structurally dead.** `DRAINAGE_STANDARD_MM_H = 134` (DSD 50-yr rural design
+rainfall) is used as a *district-wide volume rate*: `0.134 m × 17,316 cells × 25.122 m² = 58,292 m³/h`.
+Measured from `GET /drainage/hourly` (record 7 Sep 2023 storm, 450 mm): `standingM3 = 0.0` at every
+hour, `peakStandingM3 = 0.0`, even though hour 4 generates 54,313 m³. The capability exceeds every
+hour's generation, so the flood axis can never respond to drainage or tide. Fix: replace the constant
+with a head-driven outfall (weir/orifice rating, tide as downstream level), then flood appears when
+inflow exceeds outfall capacity.
+
+**2. Two water numbers on one screen.** The bathtub level-pool (`scripts/make_wetgrid.py::_fill_to_volume`)
+reports "wet area 0.83 ha"; the D8 cascade (`hydrology.fill_and_spill`) reports "flood extent 0.11 ha".
+Same 9,057 m³ volume, two engines, no sentence on screen separating them. Fix: make fill-and-spill the
+authoritative engine fed by *generated* runoff (not post-retention), report one stored/discharged/standing
+vocabulary, retire the bathtub to a diagnostic volume only.
+
+**3. Heat is one satellite scene, hand weights, off the scoring path.** The scored heat index is
+`0.5·landIndex + 0.3·(1 − SVF) + 0.2·(1 − shaded)` anchored to Landsat `LC08_L2SP_122044_20220903_02_T1`
+(3 Sep 2022, 14:00) with hand-authored land weights. `surface_balance.py` has a real bulk energy balance
+but it is *not* what the scored axis reads. Fix: drive `surface_balance` from hourly HKO forcing, validate
+against the Landsat anomaly, keep anomaly display as a band.
+
+### 19.3 What is cooked in the project-import path
+
+**`POST /api/scenes/{id}/imports` now returns 501** with a clear message pointing at
+`docs/PROJECT_IMPORT.md` — previously a bare 404. The import contract, the
+``ImportReport``, the coverage guard and the consumer registry are still
+unbuilt; `POST /imports` exists so the API is honest about the gap. Import today
+still means editing `backend/data/projects/<id>.json`, re-running
+`scripts/seed_projects.py`, redeploying. `app/pipeline/` (1,918 lines) still has
+zero consumers and an empty stage registry; TODO.md still has no item for
+implementing it. `load_grids()` gained a `bounds_match` field and a
+`check_bounds_match()` helper (TODO H18 scaffolding), but it is still an
+`lru_cache` singleton on fixed `*_hsk.npy` files — area-keyed rasters wait for
+Pipeline Increment A.
+
+### 19.4 Branch and production state
+
+`origin/main` was merged into local `main` (merge commit `e035a8a`, no conflicts).
+Local `main` now carries the receipt/claim ledger (`d5cda96`, `0908422`, `423f6ae`,
+`d164dc3`) **plus** the two remote fixes (`a2d97de` CORS raster loading,
+`a9f6e09` tile revalidation). Production (`sandbox-api-t1.azurewebsites.net`,
+`sandbox-azure-five.vercel.app`, both 200) is still built from remote `main` and
+lacks the receipt/claim endpoints — production is behind local `main` by the
+receipt commits plus this session's fixes.
+
+Recommended order: push local `main`, then Layer 2 (outfall + tide), then
+Pipeline Increment A → H1 import route → H3/H16/H17.
+
+## 20. Update — 5 Dec 2026: fixes landed this session
+
+### 20.1 Layer 1 — the cascade now routes generated runoff (not post-retention)
+
+`routed_ledger` (`backend/app/services/sandbox_model.py`) and the run service
+(`backend/app/services/run_service.py`) now route **generated** runoff
+(pre-retention) through `fill_and_spill` instead of the post-retention unstored
+volume. Retention now happens physically — water ponds in DEM depressions as it
+flows downhill — instead of being subtracted per-cell before routing, where a
+green cell's 20 mm allowance could only absorb its own rain.
+
+Measured on the live API at 50 mm:
+
+| Axis | Before (post-retention) | After (generated) |
+|---|---|---|
+| `runoffInM3` | 9,056.8 (unstored) | 17,379.4 (generated) |
+| `storedM3` | 2,728.4 | 3,692.2 |
+| `dischargedM3` | 6,328.4 | 13,687.2 |
+| `wetCells` | ~330 | 2,036 |
+| flood extent ≥0.30 m | 0.11 ha | **0.17 ha** |
+| level-pool wet area | 0.83 ha | 0.83 ha (unchanged, diagnostic) |
+
+The flood axis now responds: more water routed → more depressions filled →
+0.17 ha flooded vs 0.11 ha. Mass balance holds (`residualM3 ≈ 0`), and the
+reconciliation identity is now `runoffInM3 == levelPool.runoffM3` (generated)
+instead of `runoffInM3 == levelPool.unstoredM3`.
+
+### 20.2 Import route — honest about the gap
+
+`POST /api/scenes/{id}/imports` now returns **501** with a clear message pointing
+at `docs/PROJECT_IMPORT.md` and explaining what import requires (geometry in,
+staged scheme out; coverage check H18; consumer registry H14; onboarding
+pipeline H22). Previously a bare 404. `contracts/openapi.json` regenerated.
+
+### 20.3 `load_grids()` bounds scaffolding (H18)
+
+`Grids` gained a `bounds_match` field and a `check_bounds_match()` helper so
+the import path can verify a scheme footprint is inside raster coverage before
+scoring — instead of silently scoring an out-of-window project against HSK
+rasters.
+
+### 20.4 Test fixes
+
+- `backend/tests/test_sandbox.py`: `_ai_plan` and the empty-region post now pass
+  `provider="heuristic"` instead of relying on `get_provider("auto")`, which
+  resolves to the live LLM (DeepSeek key configured) and returns 1 proposal
+  instead of the deterministic heuristic's 4.
+- `backend/tests/test_hydrology.py` and `test_ledger.py`: the shared-identity
+  assertion updated from `runoffInM3 == unstoredM3` to
+  `runoffInM3 == runoffM3` (generated), matching the Layer 1 fix.
+
+**Backend suite: 46/46 files pass.** Frontend `tsc`/`lint`/146 tests/build all
+clean (verified before this session; the cascade change is backend-only).

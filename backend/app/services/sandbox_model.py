@@ -138,6 +138,11 @@ class Grids:
     # raising when they are absent.
     receiver: np.ndarray | None = None          # D8 receiver, flat index, -1 at outlets
     raw_elevation_5m: np.ndarray | None = None  # pre-Priority-Flood 5 m surface
+    # Appended LAST with a default so every existing construction site keeps
+    # working. True means the committed rasters cover the scene's bbox; False
+    # means a scheme footprint outside them would be scored against the wrong
+    # rasters in silence (TODO H18).
+    bounds_match: bool = True
 
     def cell_of(self, lon: float, lat: float) -> tuple[int, int]:
         x0, y0, x1, y1 = self.bounds
@@ -181,6 +186,29 @@ class Grids:
 
     def radius_cells(self, metres: float) -> int:
         return max(1, int(round(metres / (self.cell_area_m2 ** 0.5))))
+
+
+def check_bounds_match(
+    raster_bounds: tuple[float, float, float, float],
+    scene_bounds: tuple[float, float, float, float],
+    tol_m: float = 1.0,
+) -> bool:
+    """True when ``scene_bounds`` sits inside ``raster_bounds`` (within ``tol_m``).
+
+    Used by the import path (TODO H18): before a project footprint is scored,
+    its bbox must be inside the committed rasters' extent, otherwise the run
+    would silently score against cells that don't exist. Tolerance is in
+    degrees on the wire (about a metre at this latitude).
+    """
+    rx0, ry0, rx1, ry1 = raster_bounds
+    sx0, sy0, sx1, sy1 = scene_bounds
+    deg = tol_m / 110_540.0  # m -> degrees, approx
+    return (
+        sx0 >= rx0 - deg
+        and sx1 <= rx1 + deg
+        and sy0 >= ry0 - deg
+        and sy1 <= ry1 + deg
+    )
 
 
 @lru_cache(maxsize=1)
@@ -700,12 +728,22 @@ def routed_ledger(
             ),
         }
 
-    _, unstored_m = _runoff_and_unstored(land_class, rainfall_mm)
+    # Route the GENERATED runoff (pre-retention) down the cascade. The cascade's
+    # own depression capacity (``cap = max(0, filled - raw) * A``) handles
+    # retention physically -- water ponds in DEM depressions as it flows
+    # downhill -- rather than the per-cell land-class retention being subtracted
+    # before routing. The old path routed ``unstored_m`` (post-retention), which
+    # double-counted retention: a green cell's 20 mm allowance could only absorb
+    # its own rain, and water on a paved cell could never reach the floodable
+    # park next door. Routing generated runoff fixes both: retention happens
+    # where water actually flows, and the books still balance by construction
+    # (``runoff_in == stored + discharged``).
+    runoff_m, _ = _runoff_and_unstored(land_class, rainfall_mm)
     cascade = fill_and_spill(
         filled=grids.elevation_5m,
         raw=grids.raw_elevation_5m,
         receiver=grids.receiver,
-        runoff_in_m3=unstored_m * grids.cell_area_m2,
+        runoff_in_m3=runoff_m * grids.cell_area_m2,
         cell_area_m2=grids.cell_area_m2,
     )
     hand_result = hand(grids.elevation_5m, grids.receiver, grids.accumulation)
@@ -731,10 +769,11 @@ def routed_ledger(
     # also never shown side by side, so a reader had to hold both in their head
     # and reconcile them by hand. This block puts the level-pool volumes next to
     # the routed ones under the SAME rainfall, states the one identity they
-    # share (the routed cascade consumes exactly the level pool's unstored
-    # volume), and names the difference in what each counts. It computes from
-    # the same grids rather than restating cached figures, so the block can never
-    # drift from either reading.
+    # share (the routed cascade consumes exactly the level pool's GENERATED
+    # runoff, and retains it in DEM depressions rather than per-cell), and names
+    # the difference in what each counts. It computes from the same grids rather
+    # than restating cached figures, so the block can never drift from either
+    # reading.
     level_pool = storage_ledger(grids, land_class, rainfall_mm)
     reconciliation = {
         "levelPool": {
@@ -746,23 +785,25 @@ def routed_ledger(
             "runoffInM3": round(float(cascade["runoffInM3"]), 1),
             "storedM3": round(stored_m3, 1),
             "dischargedM3": round(float(cascade["dischargedM3"]), 1),
-            "source": "fill_and_spill — D8 routing of the same unstored volume into depressions and outfalls",
+            "source": "fill_and_spill — D8 routing of the generated runoff into DEM depressions and outfalls",
         },
         "sharedIdentity": {
             "claim": ("the routed cascade consumes exactly the level pool's "
-                      "unstored volume: runoffInM3 == levelPool.unstoredM3"),
+                      "generated runoff: runoffInM3 == levelPool.runoffM3"),
             "holds": bool(
-                abs(float(cascade["runoffInM3"]) - level_pool["unstoredM3"]) < 0.5),
+                abs(float(cascade["runoffInM3"]) - level_pool["runoffM3"]) < 0.5),
         },
         "whyTheyDiffer": (
-            "The level pool asks 'how much water is left after retention' and "
-            "solves a single water-surface level over the whole grid; the "
-            "cascade asks 'where does each cell's share go' and routes it cell "
-            "to cell into depressions and onward to the boundary. Same water, "
-            "different questions. storedM3 here is water sitting in depressions "
-            "along the way; the level pool's unstored volume has no location "
-            "at all until the wet-grid script allocates it. Neither is a "
-            "correction to the other."
+            "The level pool asks 'how much water is left after per-cell retention' "
+            "and solves a single water-surface level over the whole grid; the "
+            "cascade asks 'where does each cell's generated runoff go' and routes "
+            "it cell to cell into DEM depressions and onward to the boundary. "
+            "Same generated water, different questions. storedM3 here is water "
+            "sitting in DEM depressions along the way; the level pool's unstored "
+            "volume has no location at all until the wet-grid script allocates "
+            "it. The cascade's retention is physical (water ponds where it "
+            "flows); the level pool's is a per-cell allowance that cannot move "
+            "water between cells. Neither is a correction to the other."
         ),
     }
 

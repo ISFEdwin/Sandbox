@@ -261,7 +261,7 @@ def main() -> int:
     else:
         ap = client.post(f"/api/scenes/{SCENE}/ai-plan",
                          json={"instruction": f"add a water reservoir in the {empty_region}",
-                               "apply": False}).json()
+                               "provider": "heuristic", "apply": False}).json()
         check("a region with no candidate names the region and where the kind is",
               not ap.get("proposals") and empty_region in (ap.get("message") or "")
               and any(r in (ap.get("message") or "")
@@ -422,7 +422,8 @@ def _inputs_for(kind: str) -> list[dict]:
 
 def _ai_plan(instruction: str) -> dict:
     return client.post(f"/api/scenes/{SCENE}/ai-plan",
-                       json={"instruction": instruction, "apply": False}).json()
+                       json={"instruction": instruction, "provider": "heuristic",
+                             "apply": False}).json()
 
 
 def _preview(candidate: dict, depth: float) -> dict:
