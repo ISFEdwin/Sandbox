@@ -134,7 +134,12 @@ describe('applyStyle', () => {
   it('an extruded polygon sits on sampled ground, not ellipsoid zero', () => {
     const positions = [Cartesian3.fromDegrees(114, 22.4, 0)]
     const hierarchy = { getValue: () => ({ positions }) }
-    const entity: any = {
+    const entity: {
+      polygon: { hierarchy: unknown; height?: unknown; extrudedHeight?: unknown; heightReference?: unknown }
+      polyline: unknown
+      point: unknown
+      properties: { style: { getValue: () => { color: string; extrusionHeight: number } } }
+    } = {
       polygon: { hierarchy },
       polyline: undefined,
       point: undefined,
