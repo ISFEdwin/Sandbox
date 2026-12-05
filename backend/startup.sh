@@ -53,18 +53,21 @@ if [ "${ALLOW_LLM_OVERRIDES:-0}" != "1" ] && [ -f "$DATA_DIR/llm_config.json" ];
 fi
 
 seed() {
-  local src="$APP_DIR/$1" dst="$2" marker="$2/.seeded"
+  local src="$APP_DIR/$1" dst="$2" marker="$2/.seeded" force="${3:-0}"
   [ -d "$src" ] || return 0
-  # Already seeded: skip. `-n` anyway, so a redeploy never overwrites a run
-  # the demo just produced.
-  [ -f "$marker" ] && return 0
+  # `-n` is no-clobber, so a re-run ADDS committed files a redeploy shipped
+  # without overwriting anything the runtime wrote (a plan the demo produced).
+  # The marker is only an optimisation for the big tile store; the small data
+  # store is always re-walked so new committed data is not silently stranded in
+  # the zip -- that is how project-showcase failed to reach /home/data once.
+  if [ "$force" != "1" ] && [ -f "$marker" ]; then return 0; fi
   echo "sandbox-api: seeding ${dst}"
   cp -an "$src/." "$dst/" 2>/dev/null || true
   touch "$marker"
 }
 
 # The 12 MB data store is cheap and the API is useless without it.
-seed data "$DATA_DIR"
+seed data "$DATA_DIR" 1
 
 # The tile store is ~476 MB. Run it detached: uvicorn must bind and answer the
 # startup probe first, and /static/model serves files as they appear.
