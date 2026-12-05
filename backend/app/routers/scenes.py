@@ -40,6 +40,7 @@ from app.services.design_metrics import (
 from app.services.massing_fit import height_options
 from app.services.sandbox_model import (
     DEFAULT_RAINFALL_MM,
+    TIDE_STATES,
     load_grids,
     routed_ledger,
 )
@@ -1544,6 +1545,8 @@ def get_drainage_hourly(
     initialRetentionFill: float | None = None,  # noqa: N803
     drained_m3_per_hour: float | None = None,
     drainedM3PerHour: str | None = None,  # noqa: N803 - "0" for no drainage
+    tide_state: str | None = None,
+    tideState: str | None = None,  # noqa: N803
 ) -> dict:
     """GET /api/scenes/{sceneId}/drainage/hourly?hyetograph_name=hko_2023_09_07
 
@@ -1576,6 +1579,16 @@ def get_drainage_hourly(
         initial_retention_fill = initialRetentionFill
     if drainedM3PerHour is not None:
         drained_m3_per_hour = float(drainedM3PerHour)
+    if tideState is not None:
+        tide_state = tideState
+    tailwater_m = 0.0
+    if tide_state is not None:
+        if tide_state not in TIDE_STATES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"tideState must be one of {sorted(TIDE_STATES)}, got {tide_state!r}",
+            )
+        tailwater_m = float(TIDE_STATES[tide_state]["tailwaterM"])
 
     scene_service.get_scene(scene_id)
     grids = _require_grids()
@@ -1602,6 +1615,7 @@ def get_drainage_hourly(
         initial_retention_fill=(float(initial_retention_fill)
                                 if initial_retention_fill is not None else 0.0),
         drained_m3_per_hour=drained_m3_per_hour,
+        tailwater_m=tailwater_m,
     )
     if "error" in result:
         raise HTTPException(status_code=422, detail=result["error"])

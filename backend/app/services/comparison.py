@@ -123,7 +123,7 @@ def _scheme_metrics(
                               storage_over or None)
 
     cn_grid = cn_grid_for(trial, cn_over) if cn_over else None
-    _, unstored_m = _runoff_and_unstored(
+    runoff_m, unstored_m = _runoff_and_unstored(
         trial, rainfall_mm, cn_grid=cn_grid, storage_over=storage_over or None)
     volume_m3 = float(np.asarray(unstored_m, dtype=np.float64).sum()
                       * grids.cell_area_m2)
@@ -139,7 +139,10 @@ def _scheme_metrics(
             filled=np.asarray(grids.elevation_5m, dtype=np.float64),
             raw=np.asarray(grids.raw_elevation_5m, dtype=np.float64),
             receiver=grids.receiver,
-            runoff_in_m3=np.asarray(unstored_m, dtype=np.float64)
+            # Route the GENERATED runoff (pre-retention), matching run_service:
+            # retention happens physically in DEM depressions as water flows
+            # downhill, not by subtracting a per-cell allowance before routing.
+            runoff_in_m3=np.asarray(runoff_m, dtype=np.float64)
             * grids.cell_area_m2,
             cell_area_m2=grids.cell_area_m2,
             tailwater_m=tailwater_m,

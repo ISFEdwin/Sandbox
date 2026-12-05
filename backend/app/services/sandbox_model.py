@@ -863,6 +863,23 @@ DRAINAGE_STANDARD_NOTE = (
     "invented."
 )
 
+# Vertical datum: the committed DEM is in mPD (LandsD tiles), while HKO tide
+# levels in TIDE_STATES are in mCD (Chart Datum). Hong Kong Principal Datum
+# sits roughly 1.35 m above Chart Datum near Quarry Bay -- a stated screening
+# assumption, not a surveyed value. Convert tide to mPD before comparing it to
+# ground elevation, otherwise tide is structurally below the whole site and
+# the tide slider can never move anything.
+TIDE_DATUM_OFFSET_M = 1.35
+
+# Outfall rating (screening): broad-crested weir Q = C_d * L * h^1.5 applied at
+# each grid-edge outlet cell (receiver == -1). C_d and per-outlet width are
+# stated assumptions, not surveyed outfall geometry -- no pipe asset data exists
+# for this site, and none is invented.
+OUTFALL_C_D = 1.7
+OUTFALL_NOTE = ("Outfall discharge is a screening weir rating at grid-edge outlet "
+                "cells, not a measured pipe network. No pipe asset data exists "
+                "for this site; nothing is invented.")
+
 # Reference hyetographs the caller can name instead of typing hourly numbers.
 # Each is a real Hong Kong event or standard, cited; the response echoes which
 # one ran and where the numbers came from.
@@ -899,10 +916,42 @@ HOURLY_STATUS = "SCREENING_HOURLY_MASS_BALANCE_ENFORCED"
 HOURLY_WARNING = (
     "Not a flood prediction. Not engineering-grade. A screening-level hourly "
     "water balance: CN generation per hour, retention filling and spilling "
-    "per hour, an enforced mass balance over the whole simulation, and a "
-    "published design standard as the drainage-capability proxy. No pipe "
-    "network, no outfall hydraulics, no sea-level interaction."
+    "per hour, an enforced whole-simulation mass balance, and head-driven "
+    "outfall drainage (broad-crested weir at grid-edge outlets, downstream "
+    "level = tide) remove standing water against the DSD published design "
+    "standard as the capability proxy. No pipe asset data exists for this "
+    "site; nothing is invented."
 )
+
+
+def _level_for_volume(elevation: np.ndarray, volume_m3: float,
+                      cell_area_m2: float) -> float:
+    """Water-surface elevation holding ``volume_m3`` over ``elevation``.
+
+    Bisection on ``sum(max(0, W - e)) * A == volume`` -- the same solver as the
+    wet-grid level pool, kept local so this service does not reach into a
+    script's private function.
+    """
+    flat = np.asarray(elevation, dtype=np.float64).ravel()
+    if volume_m3 <= 0.0:
+        return float(flat.min())
+
+    def vol_at(level: float) -> float:
+        return float(np.maximum(0.0, level - flat).sum() * cell_area_m2)
+
+    lo, hi = float(flat.min()), float(flat.max())
+    span = max(hi - lo, 1.0)
+    while vol_at(hi) < volume_m3 and (hi - lo) < span * 100.0:
+        hi += span
+    if vol_at(hi) < volume_m3:
+        return float(hi)
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if vol_at(mid) < volume_m3:
+            lo = mid
+        else:
+            hi = mid
+    return float(0.5 * (lo + hi))
 
 
 def hourly_storm_simulation(
@@ -911,6 +960,7 @@ def hourly_storm_simulation(
     hyetograph_name: str | None = None,
     initial_retention_fill: float = 0.0,
     drained_m3_per_hour: float | None = None,
+    tailwater_m: float = 0.0,
     on_hour: "Callable[[int, np.ndarray, dict[str, Any]], None] | None" = None,
 ) -> dict[str, Any]:
     """Simulate the storm hour by hour, with the retention state carried forward.
@@ -1006,10 +1056,27 @@ def hourly_storm_simulation(
     pool_m3 = pool_cap_m3 * float(initial_retention_fill)
     initial_stored = float(pool_m3.sum())
 
-    # The system's hourly capability, as a district-wide volume.
+    # The system's reported capability read (DSD 134 mm/h as a volume), stated
+    # as a proxy for system capability -- not applied as a flat cap. Actual
+    # hourly drainage is head-driven through the grid-edge outfalls below.
     if drained_m3_per_hour is None:
         drained_m3_per_hour = (DRAINAGE_STANDARD_MM_H / 1000.0
                                * (n * cell_area))
+
+    # Grid-edge outlet cells, where the D8 chain leaves the domain. Each one is
+    # a potential outfall; discharge is head-limited by a broad-crested weir
+    # rating against the downstream (tide) level.
+    recv_f = np.asarray(grids.receiver, dtype=np.int64).ravel()
+    outlet_mask = recv_f < 0
+    outlet_inverts = filled_f[outlet_mask]            # ground at each outlet
+    outlet_widths = np.full(outlet_inverts.shape,
+                            float(cell_area) ** 0.5,  # ~ cell width frontage
+                            dtype=np.float64)
+
+    # A caller-supplied drained_m3_per_hour of 0.0 is the no-drainage
+    # counterfactual: the weir stays closed. When unset, the DSD volume is the
+    # reported capability read and the weir is open.
+    drain_enabled = drained_m3_per_hour is not None and drained_m3_per_hour > 0.0
 
     # --- the hourly march -------------------------------------------------- #
     rain_in_total = 0.0
@@ -1030,12 +1097,24 @@ def hourly_storm_simulation(
         pool_m3 = pool_m3 + uptake
         overflow = float((inflow_m3 - uptake).sum())
 
-        # 3. Drainage: the published capability removes from this hour's
-        #    overflow plus whatever was already standing. It cannot remove
-        #    water that is inside a retention pool (that is storage, not
-        #    surface water) and it cannot go below zero.
+        # 3. Drainage: head-driven outfall weir. Water that can't be retained
+        #    stands on the surface (standing_m3); each hour the outfalls drain
+        #    it at Q = C_d * L * h^1.5 per outlet, where head h = max(0,
+        #    standing_surface - max(outfall_invert, tide_mPD)). Tide is read in
+        #    mCD (TIDE_STATES) and converted to mPD via TIDE_DATUM_OFFSET_M so
+        #    it can actually bind against ground elevation. Drained water comes
+        #    only from standing surface storage, never from a retention pool.
         standing_m3 += overflow
-        drained_h = min(drained_m3_per_hour, standing_m3)
+        if drain_enabled and standing_m3 > 0.0 and outlet_inverts.size:
+            standing_surface = _level_for_volume(grids.elevation_5m,
+                                                 standing_m3, cell_area)
+            tide_mpd = float(tailwater_m) + TIDE_DATUM_OFFSET_M
+            heads = np.maximum(0.0, standing_surface -
+                               np.maximum(outlet_inverts, tide_mpd))
+            weir_q = float((OUTFALL_C_D * outlet_widths * heads ** 1.5).sum())
+            drained_h = min(weir_q, standing_m3)
+        else:
+            drained_h = 0.0
         standing_m3 -= drained_h
         drained_total += drained_h
 

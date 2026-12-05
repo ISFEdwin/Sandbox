@@ -812,3 +812,67 @@ rasters.
 
 **Backend suite: 46/46 files pass.** Frontend `tsc`/`lint`/146 tests/build all
 clean (verified before this session; the cascade change is backend-only).
+
+## 21. Update — 5 Dec 2026: Layer 2 — head-driven outfall so the tide slider binds
+
+### 21.1 What was wrong
+
+The drainage axis used a flat district-wide capability of 58,292 m³/h (DSD 134 mm/h ×
+district area) as the hourly drain cap. That exceeded every hour's generation, so
+`standingM3` was 0.0 at every hour of even the 450 mm record storm and the flood
+axis could never respond to drainage or tide. Tide was also structurally inert: the
+HKO tide levels are in mCD (max 2.2 mCD) while the DEM is in mPD (ground minimum
+3.41 mPD), so tide was below the whole site and could never submerge an outfall.
+
+### 21.2 What changed
+
+**`backend/app/services/sandbox_model.py`**
+- Replaced the flat `drained_m3_per_hour` cap with a head-driven outfall weir:
+  each grid-edge outlet cell (`receiver == -1`) drains at `Q = C_d · L · h^1.5`
+  (broad-crested weir, `C_d = 1.7`, stated assumption), where head `h = max(0,
+  standing_surface − max(outfall_invert, tide_mPD))`. Drained water comes only
+  from standing surface storage, never from a retention pool. The standing
+  surface is solved each hour with the same level-pool bisection (`_level_for_volume`).
+- Added `TIDE_DATUM_OFFSET_M = 1.35` (stated assumption: HK Principal Datum ≈
+  Chart Datum + 1.35 m near Quarry Bay) so tide in mCD converts to mPD and can
+  actually bind against ground elevation. Added `OUTFALL_NOTE` labelling the
+  weir rating as a screening assumption, not surveyed outfall geometry.
+- The reported `drainageCapability.drainedM3PerHour` is still the DSD 134 mm/h
+  volume (the capability read); only the *applied* drain became head-driven.
+- Added `tailwater_m` parameter to `hourly_storm_simulation` (default 0.0).
+
+**`backend/app/services/run_service.py`**
+- Converts `tailwater_m` from mCD to mPD (`+ TIDE_DATUM_OFFSET_M`) before passing
+  it to `fill_and_spill`, so the static cascade's outlet ponding capacity is
+  tide-aware too.
+
+**`backend/app/routers/scenes.py`**
+- `GET /scenes/{id}/drainage/hourly` now accepts `tideState`/`tideState` (low/mean/high)
+  and passes the tailwater to the hourly simulation. Imported `TIDE_STATES`.
+
+**`backend/app/services/comparison.py`**
+- The comparison board's flood extent now routes **generated runoff** (pre-retention)
+  through `fill_and_spill`, matching `run_service.py`. Previously it routed
+  post-retention unstored volume, so the comparison board (0.11 ha) disagreed with
+  the run card (0.17 ha) for the same baseline. One water picture now.
+
+### 21.3 Measured effect
+
+Hourly march at the 450 mm record storm (standing end state):
+- low tide: standing 68,976 m³, drained 30,156 m³
+- mean tide: standing 68,976 m³, drained 30,156 m³
+- high tide: standing 69,019 m³, drained 30,114 m³
+
+High tide reduces drainage by ~43 m³ and raises standing by ~43 m³ — small but real,
+and physically honest: for this site's elevations most outfall inverts (3.41–17 mPD)
+sit above tide (1.35–3.55 mPD after the datum offset), so tide can only affect the
+lowest-lying outlets. The mechanism is in place and ready for real outfall geometry
+when pipe/outfall data is imported (the weir coefficient and outlet widths are the
+places to substitute real values).
+
+Run card and comparison board now agree: both 0.17 ha flood extent for today's
+baseline at 50 mm (was 0.11 ha on the comparison board, 0.17 ha on the run card).
+
+**Backend suite: 46/46 files pass.** `contracts/openapi.json` regenerated (new
+`tideState` query params). Frontend untouched — `tsc`/`lint`/146 tests/build remain
+clean.

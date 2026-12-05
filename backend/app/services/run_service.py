@@ -48,6 +48,7 @@ from app.services import run_card  # noqa: E402
 from app.services import scene_service  # noqa: E402
 from app.services.sandbox_model import (  # noqa: E402
     DEFAULT_TIDE_STATE,
+    TIDE_DATUM_OFFSET_M,
     TIDE_STATES,
     Grids,
     _runoff_and_unstored,
@@ -717,6 +718,9 @@ def run_scenario(scene_id: str, rainfall_mm: float, temperature_c: float,
             f"tideState must be one of {sorted(TIDE_STATES)}, got {tide_state!r}"
         )
     tailwater_m = float(TIDE_STATES[tide_state]["tailwaterM"])
+    # TIDE_STATES tailwater is in mCD; the DEM is in mPD. Convert via the stated
+    # datum offset so tide can actually bind against ground elevation.
+    tailwater_m_pd = tailwater_m + TIDE_DATUM_OFFSET_M
 
     grids = _grids()
     cell_area = grids.cell_area_m2
@@ -759,7 +763,7 @@ def run_scenario(scene_id: str, rainfall_mm: float, temperature_c: float,
             receiver=grids.receiver,
             runoff_in_m3=runoff_m * cell_area,
             cell_area_m2=cell_area,
-            tailwater_m=tailwater_m,
+            tailwater_m=tailwater_m_pd,
         )
         routed_depth = np.asarray(cascade["depthField"], dtype=np.float32)
     flood_cells = int((routed_depth >= FLOOD_DEPTH_M).sum()) if routed_depth is not None else None
@@ -788,7 +792,7 @@ def run_scenario(scene_id: str, rainfall_mm: float, temperature_c: float,
             receiver=grids.receiver,
             runoff_in_m3=base_runoff_m * cell_area,
             cell_area_m2=cell_area,
-            tailwater_m=tailwater_m,
+            tailwater_m=tailwater_m_pd,
         )
         base_routed = np.asarray(base_cascade["depthField"], dtype=np.float32)
         base_flood_area_ha = float((base_routed >= FLOOD_DEPTH_M).sum()) * cell_area / 10_000.0

@@ -5172,6 +5172,38 @@
               ],
               "title": "Drainedm3Perhour"
             }
+          },
+          {
+            "in": "query",
+            "name": "tide_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tide State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tideState",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tidestate"
+            }
           }
         ],
         "responses": {
